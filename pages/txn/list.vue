@@ -161,7 +161,8 @@
                 :size="30"
                 :weight="500"
               />
-              <text class="txn-time">{{ timeLabel(txn.occurred_at) }}</text>
+              <!-- 金额下方：账户余额快照（时间已移到左侧副标题行） -->
+              <text v-if="balanceLabel(txn)" class="txn-balance">{{ balanceLabel(txn) }}</text>
             </view>
           </view>
 
@@ -293,7 +294,7 @@ import HeaderAction from '@/components/HeaderAction.vue'
 import { isLoanPersonCategory } from '@/api/loan.js'
 import { buildTxnBadges } from '@/utils/txnBadges.js'
 import { commonTagIds, tagDiff } from '@/utils/tagIntersect.js'
-import { formatWanYuan } from '@/utils/money.js'
+import { formatWanYuan, formatBalanceLabel } from '@/utils/money.js'
 import { buildTxnFilterQuery, countActiveFilters } from '@/utils/txnFilter.js'
 import { handleBackPress } from '@/utils/layerStack.js'
 import { confirmDialog, alertDialog } from '@/utils/dialog.js'
@@ -992,15 +993,20 @@ export default {
     function txnSub(txn) {
       const parts = []
       /*
-       * ★ 账户在前、备注在后（用户指定）★
-       *   和首页、账户详情页保持同一顺序，
-       *   否则同一笔交易在不同页面看起来像两条不同的记录。
+       * ★ 顺序：时间 · 账户 · 备注（用户指定）★
+       *   与首页、详情页保持同一顺序。
        */
+      if (txn.occurred_at) parts.push(timeLabel(txn.occurred_at))
       // ★ 账户被删除后 account_name 为空 —— 显示「无账户」 ★
       if (txn.type !== 'transfer') parts.push(txn.account_name || '无账户')
       // 人员类流水的 note 已在徽标里显示，副标题不再重复一次
       if (txn.note && !isLoanPersonCategory(txn.category_name)) parts.push(txn.note)
       return parts.filter(Boolean).join(' · ') || '无备注'
+    }
+
+    /** 余额小字：老数据没有快照时返回空串，模板 v-if 隐藏 */
+    function balanceLabel(txn) {
+      return formatBalanceLabel(txn.balance_after_cents)
     }
 
     /**
@@ -1304,7 +1310,7 @@ export default {
       onSwipeDelete, onSwipeEdit, onSwipeTag, onTxnSaved,
       onBatchDelete, openBatchTag, onBatchExcludeBudget, onBatchPendingReimburse,
       onTagSheetPicked, onTagCreated,
-      txnTitle, txnSub, txnBadges, badgeMap, timeLabel, goDetail, goBack
+      txnTitle, txnSub, txnBadges, badgeMap, timeLabel, balanceLabel, goDetail, goBack
     }
   }
 }
@@ -1627,9 +1633,11 @@ export default {
   flex-shrink: 0;
 }
 
-.txn-time {
+/* 金额下方的小灰字：账户余额（v26 快照），与首页/详情页一致 */
+.txn-balance {
   font-size: 20rpx;
   color: var(--app-text-3);
+  font-variant-numeric: tabular-nums;
 }
 
 .empty-wrap {

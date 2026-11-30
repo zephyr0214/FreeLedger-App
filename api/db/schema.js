@@ -8,7 +8,7 @@
  *   - 删除一律软删除 deleted_at，用于撤销与恢复
  */
 
-export const SCHEMA_VERSION = 25
+export const SCHEMA_VERSION = 26
 
 /**
  * 「对账」固定分类（v4 起）
@@ -682,7 +682,16 @@ export const SCHEMA_V1 = [
      * ★ NULL = 老数据（v23 之前报销的）★
      *   迁移不回填，见 api/db/index.js 里 v23 的注释。
      */
-    batch_id TEXT
+    batch_id TEXT,
+    /*
+     * ★ 交易发生后的账户余额（v26）★
+     *   流水行右下角那行小灰字用它，而不是去读 account.balance_cents：
+     *   直接改账户余额（不生成对账流水）时，历史流水的余额不应该跟着变，
+     *   只有之后新记的流水才反映新余额。
+     *   写入时机：createTransaction / updateTransaction 在余额重算之后回填。
+     *   NULL = 老数据（v26 之前），迁移会按账户逐笔回填。
+     */
+    balance_after_cents INTEGER
   )`,
 
   // ------------------------------------------------------------ 交易-标签

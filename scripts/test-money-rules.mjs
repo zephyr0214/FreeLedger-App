@@ -237,9 +237,13 @@ check('全部交易：支出汇总带 -', /支出 -\{\{[^}]*group\.expense[^}]*\
 check('全部交易：收入汇总带 +', /收入 <text[^>]*>\+\{\{[^}]*group\.income[^}]*\}\}/.test(listPage), true)
 
 const indexPage = read('pages/index/index.vue')
-check('首页：支出标签无色', /\.recent-day-exp\s*\{[^}]*--app-text-3/.test(indexPage), true)
-check('首页：收入标签无色', /\.recent-day-inc\s*\{[^}]*--app-text-3/.test(indexPage), true)
-check('首页：收入数字单独绿色', /\.recent-day-income-num\s*\{[^}]*var\(--app-success\)/.test(indexPage), true)
+/*
+ * 首页日期分组已与全部交易页统一（类名改成 day-sum-*），
+ * 断言跟着改名；校验的仍是「标签无色、只有收入数字是绿色」。
+ */
+check('首页：支出标签无色', /\.day-sum-exp\s*\{[^}]*--app-text-3/.test(indexPage), true)
+check('首页：收入标签无色', /\.day-sum-text\s*\{[^}]*--app-text-3/.test(indexPage), true)
+check('首页：收入数字单独绿色', /\.day-sum-income\s*\{[^}]*var\(--app-success\)/.test(indexPage), true)
 check('首页：支出汇总带 -', /支出 -\{\{[^}]*group\.expense[^}]*\}\}/.test(indexPage), true)
 check('首页：收入汇总带 +', /收入 <text[^>]*>\+\{\{[^}]*group\.income[^}]*\}\}/.test(indexPage), true)
 

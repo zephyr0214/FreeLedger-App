@@ -298,33 +298,35 @@
               显示范围见 recentDisplayList：当日 >= 5 条显示全部当日，否则最近 5 条
             -->
             <block v-for="group in recentGroups" :key="group.day">
-              <view class="recent-day-head">
-                <text class="recent-day-title">{{ group.title }}</text>
-                <text class="recent-day-sum">
-                  <!--
-                    分组汇总：「支出 / 收入」标签无色，
-                    数字按统一规则着色（支出无色、收入绿色），符号也统一（- / +）。
-                    与「全部交易」页同一套做法。
-                  -->
-                  <text v-if="group.expense > 0" class="recent-day-exp">支出 -{{ formatWanYuan(group.expense) }}</text>
-                  <text v-if="group.income > 0" class="recent-day-inc">收入 <text class="recent-day-income-num">+{{ formatWanYuan(group.income) }}</text></text>
-                </text>
-              </view>
+              <view class="day-group">
+                <view class="day-head">
+                  <text class="day-title">{{ group.title }}</text>
+                  <text class="day-sum">
+                    <!--
+                      分组汇总：「支出 / 收入」标签无色，
+                      数字按统一规则着色（支出无色、收入绿色），符号也统一（- / +）。
+                      与「全部交易」页完全同一套结构与样式。
+                    -->
+                    <text v-if="group.expense > 0" class="day-sum-exp">支出 -{{ formatWanYuan(group.expense) }}</text>
+                    <text v-if="group.income > 0" class="day-sum-text">收入 <text class="day-sum-income">+{{ formatWanYuan(group.income) }}</text></text>
+                  </text>
+                </view>
 
-              <!--
-                ★ 每行右滑露出「标签 / 删除」（用户本轮第 4 条）★
-                  用户原话：「设置首页和全部交易页面，
-                  右滑某条流水可以快捷删除和添加标签」。
-                  两个页面共用 components/TxnSwipeActions.vue，
-                  按钮尺寸与颜色才能保证一致。
-              -->
-              <wd-swipe-action
-                v-for="txn in group.list"
-                :key="txn.id"
-                v-model="swipeStates[txn.id]"
-                :disabled="selectMode"
-                class="txn-swipe"
-              >
+                <view class="day-card">
+                  <!--
+                    ★ 每行右滑露出「标签 / 删除」（用户本轮第 4 条）★
+                      用户原话：「设置首页和全部交易页面，
+                      右滑某条流水可以快捷删除和添加标签」。
+                      两个页面共用 components/TxnSwipeActions.vue，
+                      按钮尺寸与颜色才能保证一致。
+                  -->
+                  <wd-swipe-action
+                    v-for="txn in group.list"
+                    :key="txn.id"
+                    v-model="swipeStates[txn.id]"
+                    :disabled="selectMode"
+                    class="txn-swipe"
+                  >
               <view
                 class="txn-item"
                 @click="onRowClick(txn)"
@@ -368,19 +370,12 @@
                   :weight="500"
                 />
                 <!--
-                  ★ 金额下面显示时间（用户本轮第 1 条）★
-
-                  ★ 用户原话 ★
-                    「首页流水也要跟其他页面的流水一样，在价钱下面显示时间」。
-
-                  ★ 为什么首页原来没有 ★
-                    首页按日期分组、分组头上已经写了「今天 / 昨天 / 10月3日」，
-                    当时判断「时间重复」，所以副标题只放账户和备注。
-                    但其他页面（全部交易 / 账户详情 / 分类详情…）都在金额下面
-                    带一行 HH:mm —— 首页少了这一行，同一笔账在两个页面长得不一样。
-                    用户要的是**统一**，而不是「信息最简」。
+                  ★ 金额下面改成「账户余额」（用户要求）★
+                    时间已移到左侧副标题行（时间 · 账户 · 备注），
+                    右侧只留大金额 + 一行小灰字余额。
+                    余额是这笔交易发生后的快照，直接改账户余额不会改写历史。
                 -->
-                <text class="txn-time">{{ timeLabel(txn.occurred_at) }}</text>
+                <text v-if="balanceLabel(txn)" class="txn-balance">{{ balanceLabel(txn) }}</text>
               </view>
               </view>
 
@@ -391,7 +386,9 @@
                   @tag="onSwipeTag(txn)"
                 />
               </template>
-              </wd-swipe-action>
+                  </wd-swipe-action>
+                </view>
+              </view>
             </block>
           </view>
         </view>
@@ -516,7 +513,7 @@ import TxnIcon from '@/components/TxnIcon.vue'
 import { isLoanPersonCategory } from '@/api/loan.js'
 import { buildTxnBadges } from '@/utils/txnBadges.js'
 import { commonTagIds, tagDiff } from '@/utils/tagIntersect.js'
-import { formatWanYuan } from '@/utils/money.js'
+import { formatWanYuan, formatBalanceLabel } from '@/utils/money.js'
 import { handleBackPress } from '@/utils/layerStack.js'
 import { createRowPressController } from '@/utils/rowPress.js'
 import { confirmDialog, alertDialog } from '@/utils/dialog.js'
@@ -1142,14 +1139,19 @@ export default {
     function txnSub(txn) {
       const parts = []
       /*
-       * ★ 账户在前、备注在后（用户指定）★
-       *   账户名是「这笔钱从哪出」的定位信息，比备注更该先被看到；
-       *   备注长短不一，放前面会把账户名挤到省略号里。
+       * ★ 顺序：时间 · 账户 · 备注（用户指定）★
+       *   时间是定位信息，放最前；账户其次；备注最后（太长就省略）。
        */
+      if (txn.occurred_at) parts.push(timeLabel(txn.occurred_at))
       if (txn.type !== 'transfer') parts.push(txn.account_name || '')
       // 人员类流水的 note 已在胶囊里显示，副标题不再重复一次
       if (txn.note && !isLoanPersonCategory(txn.category_name)) parts.push(txn.note)
       return parts.filter(Boolean).join(' · ') || '无备注'
+    }
+
+    /** 余额小字：老数据没有快照时返回空串，模板 v-if 会隐藏整行 */
+    function balanceLabel(txn) {
+      return formatBalanceLabel(txn.balance_after_cents)
     }
 
     /**
@@ -1337,7 +1339,7 @@ export default {
       shiftCalMonth, backToCurrentMonth, isCurrentMonth, onDayClick,
       openQuickAddFor, onFabTap, onFabHoldEnd, onHoldStart, onHoldCancel,
       onParsingStart, onParsingEnd, onSaved,
-      txnTitle, txnSub, txnBadges, recentBadgeMap, timeLabel,
+      txnTitle, txnSub, txnBadges, recentBadgeMap, timeLabel, balanceLabel,
       /*
        * ★ tags 必须暴露给模板（bug 修复）★
        *   <TxnTagSheet :tags="tags"> 读的是模板作用域里的 tags，
@@ -1631,45 +1633,6 @@ export default {
 }
 
 /* 最近收支的日期分组头 */
-.recent-day-head {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  padding: 20rpx 28rpx 8rpx;
-  background-color: var(--app-card);
-}
-
-.recent-day-title {
-  font-size: 24rpx;
-  color: var(--app-text-2);
-  font-weight: 500;
-}
-
-.recent-day-sum {
-  display: flex;
-  gap: 16rpx;
-}
-
-/*
- * ★ 分组头：「支出 / 收入」标签无色，数字按统一规则着色 ★
- *   标签本身保持 text-3（不要整段泛绿），
- *   收入的**数字**仍是绿色，和流水金额的观感一致。
- */
-.recent-day-exp {
-  font-size: 21rpx;
-  color: var(--app-text-3);
-}
-
-.recent-day-inc {
-  font-size: 21rpx;
-  color: var(--app-text-3);
-}
-
-/* 收入金额数字：绿色（只有数字着色，标签保持无色） */
-.recent-day-income-num {
-  color: var(--app-success);
-}
-
 /* 区块 */
 .section {
   margin-top: 32rpx;
@@ -1752,7 +1715,60 @@ export default {
 }
 
 /* 交易列表 */
+/*
+ * 流水列表：按日期分块
+ *
+ * ★ 与「全部交易」页完全同一套结构 ★
+ *   外层不再是「一张大卡片包所有日期」，而是：
+ *     .day-group  = 日期头（透明、在卡片外） + 当天卡片
+ *   这样首页和全部交易页的「日期收支 + 分块」看起来一模一样。
+ */
 .txn-list {
+  display: flex;
+  flex-direction: column;
+  gap: 20rpx;
+}
+
+.day-group {
+  display: flex;
+  flex-direction: column;
+  gap: 8rpx;
+}
+
+.day-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: 12rpx 4rpx;
+}
+
+.day-title {
+  font-size: 24rpx;
+  color: var(--app-text-3);
+}
+
+.day-sum {
+  display: flex;
+  gap: 16rpx;
+}
+
+.day-sum-text {
+  font-size: 22rpx;
+  color: var(--app-text-3);
+}
+
+.day-sum-exp {
+  font-size: 22rpx;
+  color: var(--app-text-3);
+}
+
+/* 收入金额数字：绿色（只有数字着色，标签保持无色） */
+.day-sum-income {
+  color: var(--app-success);
+}
+
+/* 当天的卡片：行内的分隔线由 .txn-item::after 统一绘制 */
+.day-card {
   background-color: var(--app-card);
   border-radius: 20rpx;
   overflow: hidden;
@@ -1925,15 +1941,15 @@ export default {
 }
 
 /*
- * 金额下面的时间
+ * 金额下方的小灰字：账户余额（v26 快照）
  *
- * ★ 数值与 pages/txn/list.vue 的 .txn-time 严格一致 ★
- *   字号 20rpx、--app-text-3。两个页面同一笔账，右边这一列必须长得一样；
- *   如果这里用 22 或者 text-2，切页面时会觉得「同一行字怎么粗细不同」。
+ * ★ 与全部交易页、详情页严格一致 ★
+ *   字号 20rpx、--app-text-3；三个页面同一笔账右边这一列必须长得一样。
  */
-.txn-time {
+.txn-balance {
   font-size: 20rpx;
   color: var(--app-text-3);
+  font-variant-numeric: tabular-nums;
 }
 
 .txn-day {

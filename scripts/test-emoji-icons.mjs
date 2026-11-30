@@ -293,7 +293,11 @@ check('系统固定分类图标都在六组内', badPreset, [])
 console.log('=== v24 迁移与本地资源 ===')
 
 const dbSrc = readFileSync(join(ROOT, 'api', 'db', 'index.js'), 'utf-8')
-check('SCHEMA_VERSION 是 25', SCHEMA_VERSION, 25)
+/*
+ * ★ 不再写死具体数字，只校验「不低于 v24」★
+ *   v25 / v26 都是后续版本加的迁移，图标相关测试不该每次升版就改断言。
+ */
+check('SCHEMA_VERSION 已到 v24 之后', SCHEMA_VERSION >= 24, true)
 check('迁移链有 v24', /version:\s*24/.test(dbSrc), true)
 check('v24 用 migrateCategoryIcons', /up:\s*migrateCategoryIcons/.test(dbSrc), true)
 check('迁移链有 v25', /version:\s*25/.test(dbSrc), true)

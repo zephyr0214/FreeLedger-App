@@ -83,12 +83,13 @@
 
 <script>
 import { ref, computed } from 'vue'
-import { onLoad, onShow } from '@dcloudio/uni-app'
+import { onLoad, onShow, onBackPress } from '@dcloudio/uni-app'
 import MoneyText from '@/components/MoneyText.vue'
 import DetailShell from '@/components/DetailShell.vue'
 import RecentTxnList from '@/components/RecentTxnList.vue'
 import DetailSummaryIcon from '@/components/DetailSummaryIcon.vue'
 import UpdateDialog from '@/components/UpdateDialog.vue'
+import { handleBackPress } from '@/utils/layerStack.js'
 import { useSettingStore } from '@/stores/setting.js'
 import { useAccountStore } from '@/stores/account.js'
 import {
@@ -268,6 +269,9 @@ export default {
       settingStore.syncSystemTheme()
       if (cycleId.value && settingStore.loaded) await load()
     })
+
+    /* 多选时右滑/返回先退出多选，而不是退出页面 */
+    onBackPress(() => handleBackPress())
 
     return {
       settingStore, cycle: cycleView, txnList, totalCount, loading, notFound, pageStyle,

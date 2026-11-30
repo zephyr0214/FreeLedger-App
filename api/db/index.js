@@ -515,6 +515,14 @@ const MIGRATIONS = [
     //   只加列，不动已有周期；老周期的 recurrence 仍是 daily/weekly/monthly。
     version: 25,
     up: migrateCycleExtraRules
+  },
+  {
+    // ★ 流水余额快照（v26）★
+    //   balance_after_cents：这笔交易发生后的账户余额。
+    //   加列 + 按账户回填历史，让流水行能显示「历史余额」，
+    //   同时保证直接改账户余额时旧流水的数字不被改写。
+    version: 26,
+    up: migrateTxnBalanceAfter
   }
 ]
 
@@ -2475,6 +2483,126 @@ async function migrateCycleExtraRules() {
       }
     }
   }
+}
+
+/**
+ * 迁移 v26 —— 流水余额快照 balance_after_cents
+ *
+ * ★ 为什么要存快照，而不是显示 account.balance_cents ★
+ *   流水行要显示「这笔交易发生后的账户余额」。
+ *   如果直接读账户当前余额，用户「直接改余额」（不生成对账流水）时，
+ *   所有历史流水上的数字会一起变 —— 用户明确要求历史余额不变。
+ *   所以在写入时把当时的余额存进流水，历史就固定下来了。
+ *
+ * ★ 回填算法 ★
+ *   按账户：initial_balance + 该账户所有流水按时间顺序累计。
+ *   转账：转出行扣、转入行加；结算差额六类不参与余额（与 recalcBalance 同口径）。
+ *   回填只做一次；直接改余额造成的历史偏差无法反推，按当时流水计算即可。
+ *
+ * ★ 必须用底层 call()（openDb 内死锁，见 v16/v25 注释）★
+ */
+async function migrateTxnBalanceAfter() {
+  try {
+    await call('executeSql', {
+      name: DB_NAME,
+      sql: 'ALTER TABLE txn ADD COLUMN balance_after_cents INTEGER'
+    })
+    console.log('[db] migration v26: balance_after_cents 已添加')
+  } catch (e) {
+    const msg = e && e.message ? e.message : ''
+    if (/duplicate|already exists/i.test(msg)) {
+      console.log('[db] migration v26: balance_after_cents 已存在，跳过加列')
+    } else {
+      console.warn('[db] migration v26 加列失败:', msg)
+      return
+    }
+  }
+
+  /* 六类结算差额不影响余额：迁移里用常量拼 SQL，与 txnFilter 同口径 */
+  const settleNames = [
+    '借出坏账', '借出利息', '借入未还', '借入利息', '报销坏账', '报销盈余'
+  ].map((n) => `'${n}'`).join(', ')
+  const notSettle = `(t.category_id IS NULL OR t.category_id NOT IN (
+    SELECT c.id FROM category c
+    JOIN category p ON p.id = c.parent_id
+    WHERE c.name IN (${settleNames})
+  ))`
+
+  let accounts = []
+  try {
+    const res = await call('selectSql', {
+      name: DB_NAME,
+      sql: 'SELECT id, initial_balance_cents FROM account WHERE deleted_at IS NULL'
+    })
+    accounts = Array.isArray(res) ? res : []
+  } catch (e) {
+    console.warn('[db] migration v26 读取账户失败:', e && e.message)
+    return
+  }
+
+  for (const acc of accounts) {
+    const initial = Number(acc.initial_balance_cents) || 0
+    let rows = []
+    try {
+      const res = await call('selectSql', {
+        name: DB_NAME,
+        sql: bindParams(
+          `SELECT t.id, t.account_id, t.to_account_id, t.type, t.amount_cents
+           FROM txn t
+           WHERE t.deleted_at IS NULL
+             AND (t.account_id = ? OR t.to_account_id = ?)
+             AND ${notSettle}
+           ORDER BY t.occurred_at ASC, t.created_at ASC`,
+          [acc.id, acc.id]
+        )
+      })
+      rows = Array.isArray(res) ? res : []
+    } catch (e) {
+      console.warn('[db] migration v26 读取流水失败:', acc.id, e && e.message)
+      continue
+    }
+
+    /* 逐笔累计，最后批量写回（每批 200 条，避免一次拼太长的 SQL） */
+    let running = initial
+    let batch = []
+    const flush = async () => {
+      if (batch.length === 0) return
+      const when = batch.map(() => 'WHEN ? THEN ?').join(' ')
+      const ids = batch.map((b) => b.id)
+      const params = []
+      batch.forEach((b) => {
+        params.push(b.id, b.value)
+      })
+      try {
+        await call('executeSql', {
+          name: DB_NAME,
+          sql: bindParams(
+            `UPDATE txn SET balance_after_cents = CASE id ${when} END
+             WHERE id IN (${ids.map(() => '?').join(',')})`,
+            [...params, ...ids]
+          )
+        })
+      } catch (e) {
+        console.warn('[db] migration v26 写回失败:', e && e.message)
+      }
+      batch = []
+    }
+
+    for (const r of rows) {
+      const amt = Math.abs(Number(r.amount_cents) || 0)
+      if (r.account_id === acc.id) {
+        if (r.type === 'expense' || r.type === 'transfer') running -= amt
+        else if (r.type === 'income') running += amt
+      } else if (r.to_account_id === acc.id) {
+        running += amt
+      }
+      batch.push({ id: r.id, value: running })
+      if (batch.length >= 200) await flush()
+    }
+    await flush()
+  }
+
+  console.log(`[db] migration v26: 已回填 ${accounts.length} 个账户的流水余额`)
 }
 
 async function migrate() {

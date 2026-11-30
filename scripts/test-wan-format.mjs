@@ -394,25 +394,24 @@ console.log('=== 5g. AI 记账草稿保留 ===')
 }
 
 
-console.log('=== 5h. 首页流水显示时间 ===')
+console.log('=== 5h. 首页流水信息布局 ===')
 
 {
   /*
-   * ★ 用户原话 ★
-   *   「首页流水也要跟其他页面的流水一样，在价钱下面显示时间」。
-   *
-   * ★ 为什么原来没有 ★
-   *   首页按日期分组、分组头已写「今天 / 昨天 / 10月3日」，
-   *   当时判断时间重复。但其他页面（全部交易 / 账户详情…）
-   *   都在金额下面带 HH:mm —— 同一笔账两个页面长得不一样。
+   * ★ 本轮规则（用户指定）★
+   *   左侧：分类 → 标签 → 时间 · 账户 · 备注
+   *   右侧：大金额 → 小灰字账户余额（历史快照）
+   *   时间不再放在金额下面，余额代替了原来的时间行。
    */
   const idxPage = read('pages/index/index.vue')
-  check('首页金额块里有时间行', idxPage.includes('<text class="txn-time">{{ timeLabel(txn.occurred_at) }}</text>'), true)
+  check('首页时间在副标题里', /if \(txn\.occurred_at\) parts\.push\(timeLabel\(txn\.occurred_at\)\)/.test(idxPage), true)
   check('timeLabel 已定义', idxPage.includes('function timeLabel(ts) {'), true)
   // return 里多了一个 recentBadgeMap，这里按「timeLabel 后面跟逗号」判断暴露
   check('timeLabel 已暴露到模板', /\btimeLabel,/.test(idxPage), true)
   check('导入了 formatTime', idxPage.includes('relativeDayLabel, formatTime'), true)
-  check('时间字号 20rpx（与全部交易页一致）', idxPage.includes('.txn-time {'), true)
+  check('金额下方是余额行', /<text v-if="balanceLabel\(txn\)" class="txn-balance">/.test(idxPage), true)
+  check('余额样式存在', idxPage.includes('.txn-balance {'), true)
+  check('不再在金额下方放时间', idxPage.includes('class="txn-time"'), false)
 }
 
 console.log('=== 5i. 借款/报销页日期带年份 ===')

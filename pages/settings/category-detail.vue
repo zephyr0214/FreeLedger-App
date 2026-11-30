@@ -104,12 +104,13 @@
  *   所以二级分类点进来时只看它自己，一级分类点进来时看整个分类族。
  */
 import { ref, computed } from 'vue'
-import { onLoad, onShow } from '@dcloudio/uni-app'
+import { onLoad, onShow, onBackPress } from '@dcloudio/uni-app'
 import MoneyText from '@/components/MoneyText.vue'
 import DetailShell from '@/components/DetailShell.vue'
 import RecentTxnList from '@/components/RecentTxnList.vue'
 import DetailSummaryIcon from '@/components/DetailSummaryIcon.vue'
 import UpdateDialog from '@/components/UpdateDialog.vue'
+import { handleBackPress } from '@/utils/layerStack.js'
 import { useSettingStore } from '@/stores/setting.js'
 import { getCategory } from '@/api/category.js'
 import { listTransactions, sumTransactions } from '@/api/transaction.js'
@@ -280,6 +281,9 @@ export default {
       settingStore.syncSystemTheme()
       if (categoryId.value && settingStore.loaded) await load()
     })
+
+    /* 多选时右滑/返回先退出多选，而不是退出页面 */
+    onBackPress(() => handleBackPress())
 
     return {
       settingStore, category, txnList, monthStats, totalStats, loading, notFound,

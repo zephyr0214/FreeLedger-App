@@ -131,6 +131,23 @@ export function formatWanYuan(cents) {
   return (abs / 100).toFixed(2)
 }
 
+/**
+ * 流水行右下角的「余额」小字。
+ * null / undefined = 老数据没有余额快照（v26 之前），不显示这一行。
+ * 不做「万」缩写：余额是精确数字，缩写会让人以为少了。
+ */
+export function formatBalanceLabel(cents) {
+  /*
+   * 流水行右下角的「余额」小字。
+   * null / undefined = 老数据没有余额快照（v26 之前），不显示这一行。
+   * 不做「万」缩写：余额是精确数字，缩写会让人以为少了。
+   */
+  if (cents === null || cents === undefined) return ''
+  const n = Number(cents)
+  if (!Number.isFinite(n)) return ''
+  return `余额 ${formatCents(n, { symbol: '¥', grouping: true, autoWan: false })}`
+}
+
 /** 紧凑展示：12345 分 -> "123.45"，超过 1 万元显示 "1.2万" */
 export function formatCentsCompact(cents) {
   const n = Math.abs(Number(cents) || 0)   // 单位：分

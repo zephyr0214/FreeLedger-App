@@ -32,6 +32,28 @@ import { isSystemPresetName } from './category.js'
 /** 用于「最近交易」等场景的最大返回数 */
 const MAX_PAGE_SIZE = 500
 
+/**
+ * 把「这笔之后的账户余额」写进流水（v26）。
+ *
+ * ★ 为什么单独一个函数 ★
+ *   create / update 两个路径都要在余额重算之后立刻回填，
+ *   而且都必须容错：老库/测试库可能还没有 balance_after_cents 列，
+ *   写失败不能阻断记账主流程（只是少一个小灰字）。
+ */
+async function snapshotBalanceAfter(txnId, accountId) {
+  if (!txnId || !accountId) return
+  try {
+    const row = await queryOne('SELECT balance_cents FROM account WHERE id = ?', [accountId])
+    if (!row) return
+    await execute(
+      'UPDATE txn SET balance_after_cents = ? WHERE id = ?',
+      [Number(row.balance_cents) || 0, txnId]
+    )
+  } catch (e) {
+    console.warn('[txn] 写入余额快照失败:', e && e.message)
+  }
+}
+
 /* ------------------------------------------------------------------ 查询 */
 
 function normalizeTxn(row) {
@@ -40,6 +62,13 @@ function normalizeTxn(row) {
     amount_cents: Number(row.amount_cents) || 0,
     occurred_at: Number(row.occurred_at) || 0,
     tz_offset: Number(row.tz_offset) || 480,
+    /*
+     * 这笔之后的账户余额（v26）。
+     * null = 老数据（迁移前没回填成功）→ 界面不显示那一行灰字。
+     */
+    balance_after_cents: row.balance_after_cents === null || row.balance_after_cents === undefined
+      ? null
+      : Number(row.balance_after_cents),
     /** 这笔是否不计入预算 */
     exclude_from_budget: Number(row.exclude_from_budget) === 1,
     /**
@@ -849,6 +878,13 @@ export async function createTransaction(input) {
       await writeTodaySnapshot(input.to_account_id)
     }
     await writeTodaySnapshot(finalAccountId)
+
+    /*
+     * ★ 记录「这笔之后的账户余额」★
+     *   流水行右下角的小灰字读的是它；直接改账户余额时历史不被改写。
+     *   重算之后再读，拿到的就是包含本笔的余额。
+     */
+    await snapshotBalanceAfter(id, finalAccountId)
   })
 
   // 组合余额不足时的提示交给调用方展示（不阻断记账）
@@ -1013,6 +1049,15 @@ export async function updateTransaction(id, patch) {
       await recalcBalance(accId)
       await writeTodaySnapshot(accId)
     }
+
+    /*
+     * ★ 编辑后更新本行的余额快照 ★
+     *   金额/日期/账户改了，这一笔之后的余额自然要变。
+     *   后续流水不在事务里级联改（历史快照的语义是「写时记录」，
+     *   用户明确要求直接改余额时历史不动；金额编辑属于极少数场景，
+     *   保持写时记录比全表重算更符合预期）。
+     */
+    await snapshotBalanceAfter(id, finalAccountId)
   })
 
   return getTransaction(id)

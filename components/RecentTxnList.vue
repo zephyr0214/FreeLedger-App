@@ -67,14 +67,18 @@
 
             <!-- 金额：符号与颜色全部交给 MoneyText 的统一规则
                  （支出 -、收入 +、转账浅灰、0 无符号无色） -->
-            <MoneyText
-              :cents="amountCents(txn)"
-              :type="amountType(txn)"
-              :sign="amountSign(txn)"
-              :size="28"
-              :weight="500"
-              :color="amountColor(txn)"
-            />
+            <view class="txn-amount">
+              <MoneyText
+                :cents="amountCents(txn)"
+                :type="amountType(txn)"
+                :sign="amountSign(txn)"
+                :size="28"
+                :weight="500"
+                :color="amountColor(txn)"
+              />
+              <!-- 金额下方：账户余额快照（直接改余额不改写历史） -->
+              <text v-if="balanceLabel(txn)" class="txn-balance">{{ balanceLabel(txn) }}</text>
+            </view>
           </view>
         </view>
       </view>
@@ -143,8 +147,10 @@ import { formatDayHeader, formatTime } from '@/utils/date.js'
 import { listTags } from '@/api/tag.js'
 import { isLoanPersonCategory } from '@/api/loan.js'
 import { buildTxnBadges } from '@/utils/txnBadges.js'
+import { formatBalanceLabel } from '@/utils/money.js'
 import { commonTagIds, tagDiff } from '@/utils/tagIntersect.js'
 import { createRowPressController } from '@/utils/rowPress.js'
+import { pushLayer } from '@/utils/layerStack.js'
 import { confirmDialog, alertDialog } from '@/utils/dialog.js'
 import {
   batchDeleteTransactions,
@@ -396,6 +402,11 @@ export default {
       return 'auto'
     }
 
+    /** 余额小字：老数据没有快照时返回空串，模板 v-if 隐藏 */
+    function balanceLabel(txn) {
+      return formatBalanceLabel(txn.balance_after_cents)
+    }
+
     /* ------------------------------------------------------ 交互 */
 
     function goDetail(id) {
@@ -432,12 +443,26 @@ export default {
       if (selectMode.value) return
       selectMode.value = true
       selectedIds.value = [txn.id]
+      /*
+       * ★ 登记到弹层栈 ★
+       *   详情页的 onBackPress 会调 handleBackPress()：
+       *   多选时右滑返回 / 返回键先退出多选，而不是退出整个详情页。
+       */
+      if (!unregSelectLayer) {
+        unregSelectLayer = pushLayer(() => exitSelect(), 'recentSelect')
+      }
     }
 
     function exitSelect() {
       selectMode.value = false
       selectedIds.value = []
+      if (unregSelectLayer) {
+        unregSelectLayer()
+        unregSelectLayer = null
+      }
     }
+
+    let unregSelectLayer = null
 
     function toggleSelect(id) {
       const list = selectedIds.value.slice()
@@ -463,7 +488,14 @@ export default {
     const onRowTouchMove = (e) => rowPress.onTouchMove(e)
     const onRowTouchEnd = () => rowPress.onTouchEnd()
 
-    onUnmounted(() => rowPress.dispose())
+    onUnmounted(() => {
+      rowPress.dispose()
+      // 页面卸载时把多选登记从弹层栈摘掉，避免影响下一层
+      if (unregSelectLayer) {
+        unregSelectLayer()
+        unregSelectLayer = null
+      }
+    })
 
     /** 当前选中的流水对象 */
     function pickedTxns() {
@@ -597,6 +629,7 @@ export default {
     return {
       visibleTxns, groups, hasMoreThanShown, tags,
       txnTitle, txnSub, txnBadges, amountCents, amountType, amountSign, amountColor,
+      balanceLabel,
       goDetail, onMore,
       // 多选
       selectMode, selectedIds, isSelected, exitSelect, onRowClick,
@@ -710,6 +743,21 @@ export default {
 
 .txn-item:last-child::after {
   display: none;
+}
+
+.txn-balance {
+  font-size: 20rpx;
+  color: var(--app-text-3);
+  font-variant-numeric: tabular-nums;
+}
+
+/* 金额列：大金额 + 小灰字余额 */
+.txn-amount {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-end;
+  gap: 4rpx;
+  flex-shrink: 0;
 }
 
 /* 多选勾选框，与首页 / 全部交易同一套 */

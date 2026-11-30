@@ -164,6 +164,59 @@ console.log('=== 交易行分隔线 ===')
   check('报销页也用淡色分隔线', /background-color: var\(--app-divider\)/.test(read('pages/loan/reimburse.vue')), true)
 }
 
+console.log('=== 流水余额快照（v26）===')
+
+{
+  const schema = read('api/db/schema.js')
+  check('SCHEMA_VERSION 到 26', /export const SCHEMA_VERSION = 26/.test(schema), true)
+  check('txn 表有 balance_after_cents', /balance_after_cents INTEGER/.test(schema), true)
+
+  const db = read('api/db/index.js')
+  check('迁移链有 v26', /version: 26/.test(db), true)
+  check('v26 用 migrateTxnBalanceAfter', /up: migrateTxnBalanceAfter/.test(db), true)
+  check('迁移会加列', /ALTER TABLE txn ADD COLUMN balance_after_cents/.test(db), true)
+
+  const txn = read('api/transaction.js')
+  check('创建后写余额快照', /await snapshotBalanceAfter\(id, finalAccountId\)/.test(txn), true)
+  check('编辑后写余额快照', /await snapshotBalanceAfter\(id, finalAccountId\)/.test(txn), true)
+  check('normalize 输出余额字段', /balance_after_cents:/.test(txn), true)
+
+  const backup = read('api/backup.js')
+  check('导入带余额快照', /balance_after_cents/.test(backup), true)
+
+  const money = read('utils/money.js')
+  check('余额文案工具存在', /export function formatBalanceLabel/.test(money), true)
+}
+
+console.log('=== 详情页多选：返回键先取消多选 ===')
+
+{
+  const comp = read('components/RecentTxnList.vue')
+  check('多选登记弹层栈', /pushLayer\(\(\) => exitSelect\(\), 'recentSelect'\)/.test(comp), true)
+  check('退出时摘掉登记', /unregSelectLayer\(\)/.test(comp), true)
+
+  const pages = [
+    'pages/account/detail.vue',
+    'pages/settings/tag-detail.vue',
+    'pages/settings/category-detail.vue',
+    'pages/settings/budget-detail.vue',
+    'pages/settings/cycle-detail.vue'
+  ]
+  for (const rel of pages) {
+    check(`${rel} 有 onBackPress`, /onBackPress\(\(\) => handleBackPress\(\)\)/.test(read(rel)), true)
+  }
+}
+
+console.log('=== 首页按日期分块 ===')
+
+{
+  const home = read('pages/index/index.vue')
+  check('首页每天一张卡片', /class="day-card"/.test(home), true)
+  check('首页分组头在卡片外', /class="day-head"/.test(home), true)
+  check('首页有金额下方余额行', /class="txn-balance"/.test(home), true)
+  check('首页不再保留旧 recent-day 样式', /\.recent-day-head/.test(home), false)
+}
+
 /* ------------------------------------------ 文件存在性 */
 
 check('tagIntersect 工具存在', existsSync(join(ROOT, 'utils/tagIntersect.js')), true)

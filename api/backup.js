@@ -986,8 +986,8 @@ export async function importPayload(payload, opt = {}) {
             cycle_id, created_at, updated_at, deleted_at,
             exclude_from_budget, exclude_from_stats,
             reimburse_status, reimburse_day, reimburse_amount_cents, reimburse_account_id,
-            batch_id)
-           VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)`,
+            batch_id, balance_after_cents)
+           VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)`,
           [
             t.id, t.type, t.amount_cents, t.account_id, t.to_account_id || null,
             t.category_id || null, t.note || '',
@@ -1017,7 +1017,15 @@ export async function importPayload(payload, opt = {}) {
              *     卡片头还在（若有），明细却一片空白。
              *     清掉它，这些流水会老实走无单兜底分支，至少看得见。
              */
-            knownBatchIds.has(t.batch_id) ? t.batch_id : null
+            knownBatchIds.has(t.batch_id) ? t.batch_id : null,
+            /*
+             * ★ 余额快照（v26）★
+             *   老备份没有这一列 → NULL，界面不显示那行灰字；
+             *   新备份原样恢复，历史余额保持不变。
+             */
+            t.balance_after_cents === null || t.balance_after_cents === undefined
+              ? null
+              : Number(t.balance_after_cents)
           ]
         )
         report.transactions++
