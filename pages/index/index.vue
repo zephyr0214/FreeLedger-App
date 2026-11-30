@@ -70,37 +70,55 @@
           </view>
 
           <!--
-            本月支出（参考账户页概览）
-            ★ 支出不加文字（用户要求）★
-              大数字本身就是结论，不再写「本月支出」；
-              月份在卡片头的「2026年11月」里已经说明了。
-            ★ 今日支出 / 今日收入已删除 ★
-              概览卡只保留本月口径：收入、结余放在下方两格。
+            ★ 概览恢复 1.25.7 的样式（用户要求）★
+              上方：今日支出 / 本月支出（两个并排的大金额）
+              下方：今日收入 / 本月收入 / 本月结余
           -->
           <view class="ov-top">
-            <MoneyText
-              :cents="overview.monthExpense"
-              type="expense"
-              :size="56"
-              :weight="600"
-            />
+            <view class="ov-top-item">
+              <text class="ov-top-label">今日支出</text>
+              <view class="ov-top-amount">
+                <MoneyText
+                  :cents="overview.todayExpense"
+                  type="expense"
+                  :size="44"
+                  :weight="600"
+                />
+              </view>
+            </view>
+            <view class="ov-top-divider" />
+            <view class="ov-top-item">
+              <text class="ov-top-label">本月支出</text>
+              <view class="ov-top-amount">
+                <MoneyText
+                  :cents="overview.monthExpense"
+                  type="expense"
+                  :size="44"
+                  :weight="600"
+                />
+              </view>
+            </view>
           </view>
 
-          <!--
-            下方一行：收入 / 结余，各占一半
-            ★ 用户要求：两格同一行、各占一半；每格文字靠左、金额靠右 ★
-          -->
-          <view class="ov-sub-row">
-            <view class="ov-sub-item">
-              <text class="ov-sub-label">收入</text>
-              <MoneyText :cents="overview.monthIncome" type="income" :size="26" :weight="500" />
+          <!-- 下方：今日收入 / 本月收入 / 本月结余
+               ★ 结余按正负着色 ★ 正数绿、负数红，一眼看出盈亏 -->
+          <view class="ov-split">
+            <view class="ov-item">
+              <text class="ov-item-label">今日收入</text>
+              <MoneyText :cents="overview.todayIncome" type="income" :size="30" :weight="500" />
             </view>
-            <view class="ov-sub-item">
-              <text class="ov-sub-label">结余</text>
+            <view class="ov-divider" />
+            <view class="ov-item">
+              <text class="ov-item-label">本月收入</text>
+              <MoneyText :cents="overview.monthIncome" type="income" :size="30" :weight="500" />
+            </view>
+            <view class="ov-divider" />
+            <view class="ov-item">
+              <text class="ov-item-label">本月结余</text>
               <MoneyText
                 :cents="overview.monthBalance"
                 variant="balance"
-                :size="26"
+                :size="30"
                 :weight="500"
               />
             </view>
@@ -1355,11 +1373,12 @@ export default {
   padding-top: 120rpx;
 }
 
-/* 概览卡：与账户页总资产卡同款渐变底色 */
+/* 概览卡：与账户页总资产卡同款渐变底色
+   ★ 上下内边距收紧一档（用户要求高度紧凑，字号不变）★ */
 .overview-card {
   background: linear-gradient(135deg, var(--app-hero-from), var(--app-card));
   border-radius: 24rpx;
-  padding: 32rpx 32rpx 28rpx;
+  padding: 24rpx 32rpx 20rpx;
   margin-top: 8rpx;
   box-shadow: var(--app-shadow);
 }
@@ -1369,7 +1388,7 @@ export default {
   display: flex;
   align-items: center;
   justify-content: space-between;
-  margin-bottom: 20rpx;
+  margin-bottom: 14rpx;
 }
 
 .ov-month-title {
@@ -1395,48 +1414,70 @@ export default {
   color: var(--app-text-2);
 }
 
-/*
- * 上方：本月支出大数字（参考账户页概览）
- * ★ 支出不加文字、靠左 ★
- *   大数字本身就是结论；和下面两格的标签形成「结论 → 明细」的层级。
- */
+/* 上方并联：今日支出 / 本月支出
+   ★ 整组居中（和 1.25.7 一致）★
+     只收紧上下间距，不改变对齐方式。 */
 .ov-top {
   display: flex;
-  align-items: baseline;
-  justify-content: flex-start;
-  padding-bottom: 24rpx;
+  align-items: center;
+  justify-content: center;
+  padding-bottom: 16rpx;
   border-bottom: 1rpx solid var(--app-line);
 }
 
-/*
- * 下方一行：收入 / 结余，各占一半
- *
- * ★ 用户要求 ★
- *   两格在同一行、各占一半；每格内部「文字靠左、金额靠右」。
- *   flex:1 等分，金额再长也不会把另一格挤掉；
- *   每格 min-width:0 允许在极端窄屏下收缩。
- */
-.ov-sub-row {
+.ov-top-item {
   display: flex;
+  flex-direction: column;
   align-items: center;
-  gap: 24rpx;
-  margin-top: 24rpx;
+  gap: 4rpx;
+  /* 宽度由内容决定，整组才能真正居中 */
+  min-width: 180rpx;
 }
 
-.ov-sub-item {
-  flex: 1;
-  min-width: 0;
-  display: flex;
-  flex-direction: row;
-  align-items: center;
-  justify-content: space-between;
-  gap: 8rpx;
-}
-
-.ov-sub-label {
+.ov-top-label {
   font-size: 24rpx;
   color: var(--app-text-2);
-  flex-shrink: 0;
+}
+
+/* 金额行：只放金额本身 */
+.ov-top-amount {
+  display: flex;
+  align-items: baseline;
+  gap: 2rpx;
+}
+
+.ov-top-divider {
+  width: 1rpx;
+  height: 40rpx;
+  background-color: var(--app-line);
+  margin: 0 32rpx;
+}
+
+/* 下方三项：今日收入 / 本月收入 / 本月结余
+   ★ 三等分并居中（和 1.25.7 一致），只收紧间距 ★ */
+.ov-split {
+  display: flex;
+  align-items: center;
+  margin-top: 16rpx;
+}
+
+.ov-item {
+  flex: 1;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 4rpx;
+}
+
+.ov-item-label {
+  font-size: 22rpx;
+  color: var(--app-text-3);
+}
+
+.ov-divider {
+  width: 1rpx;
+  height: 36rpx;
+  background-color: var(--app-line);
 }
 
 /* 下方预算进度条 */

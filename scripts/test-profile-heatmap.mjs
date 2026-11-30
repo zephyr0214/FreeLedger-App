@@ -252,21 +252,23 @@ console.log('=== 账户 / 标签跳统计：自定义起止日期 ===')
 
 /* ------------------------------------------ 7. 首页概览 */
 
-console.log('=== 首页概览：支出无文字、收入结余各占一半 ===')
+console.log('=== 首页概览：1.25.7 居中布局 + 紧凑高度 ===')
 
 {
   const home = read('pages/index/index.vue')
-  check('模板不再显示今日支出', /ov-top-label">今日支出/.test(home), false)
-  check('模板不再显示今日收入', /ov-item-label">今日收入/.test(home), false)
-  check('不再读 todayExpense', /overview\.todayExpense/.test(home), false)
-  check('不再读 todayIncome', /overview\.todayIncome/.test(home), false)
-  check('本月支出金额仍在', /ov-top[\s\S]{0,300}?overview\.monthExpense/.test(home), true)
-  check('支出不再带文字标签', /ov-top-label/.test(home), false)
-  check('收入 / 结余在同一行', /\.ov-sub-row \{[^}]*display: flex/.test(home), true)
-  check('两格各占一半', /\.ov-sub-item \{[^}]*flex: 1/.test(home), true)
-  check('每格文字在左金额在右', /\.ov-sub-item \{[^}]*flex-direction: row[\s\S]{0,150}?justify-content: space-between/.test(home), true)
-  check('收入仍在', /class="ov-sub-label">收入/.test(home), true)
-  check('结余仍在', /class="ov-sub-label">结余/.test(home), true)
+  check('今日支出回来了', /ov-top-label">今日支出/.test(home), true)
+  check('本月支出仍在', /ov-top-label">本月支出/.test(home), true)
+  check('今日收入回来了', /ov-item-label">今日收入/.test(home), true)
+  check('本月收入仍在', /ov-item-label">本月收入/.test(home), true)
+  check('本月结余仍在', /ov-item-label">本月结余/.test(home), true)
+  check('读取 todayExpense', /overview\.todayExpense/.test(home), true)
+  check('读取 todayIncome', /overview\.todayIncome/.test(home), true)
+  check('上方两项并列', /class="ov-top-divider"/.test(home), true)
+  check('上方整体居中', /\.ov-top \{[^}]*justify-content: center/.test(home), true)
+  check('下方三项等分', /\.ov-item \{[^}]*flex: 1/.test(home), true)
+  check('标签字号不变（24/22）', /\.ov-top-label \{[^}]*font-size: 24rpx/.test(home) && /\.ov-item-label \{[^}]*font-size: 22rpx/.test(home), true)
+  check('高度更紧凑', /\.overview-card \{[^}]*padding: 24rpx 32rpx 20rpx/.test(home), true)
+  check('上方间距收紧', /\.ov-top \{[^}]*padding-bottom: 16rpx/.test(home), true)
 }
 
 console.log(`\n=== 结果: ${pass} 通过 / ${fail} 失败 ===`)
