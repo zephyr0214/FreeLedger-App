@@ -17,7 +17,8 @@ import { fileURLToPath } from 'url'
 import {
   shiftMonthClamped, shiftYearClamped, daySpanInclusive,
   buildCompareRange, changePercent, percentText, compareRangeLabel,
-  balanceChangePercent, percentOnly
+  balanceChangePercent, percentOnly,
+  comparePctValue, sortCompareCategories
 } from '../utils/compareRange.js'
 
 const __dirname = dirname(fileURLToPath(import.meta.url))
@@ -335,29 +336,35 @@ console.log('=== 10. 徽标顺序（用户第 1 条）===')
   check('借款八类名单覆盖', B.LOAN_CATEGORY_NAMES.length, 8)
 }
 
-console.log('=== 11. 四个大变化率：只显示箭头，不显示正负号 ===')
+console.log('=== 11. 对比面板：金额大字、分类行不带百分比、按百分比排序 ===')
 
 {
   const panel = read('components/StatsComparePanel.vue')
 
   /*
    * ★ 用户本轮要求 ★
-   *   「四个大的变化率的值还是箭头和符号共存的，
-   *   我要的是只保留箭头，不显示 +- 号」。
-   *
-   *   四个地方 = 支出变化 / 收入变化（同一个模板池）
-   *          + 结余变化 + 对应的环比面板（同一组件）。
-   *
-   *   所以断言看两面：
-   *     1) 百分比文案不能走带符号的 percentText / percentOnly；
-   *     2) 两处都用 absPercentText（或同等的取绝对值写法）。
+   *   1) 同比 / 环比上方的大百分比换成金额；
+   *   2) 下方分类行的百分比不再显示；
+   *   3) 分类按百分比从高到低排序。
    */
-  check('支出/收入变化率不带符号', /pctText: absPercentText\(pct, cur\)/.test(panel), true)
-  check('不再调 percentText（带 +/-）', /pctText: percentText\(/.test(panel), false)
-  check('不再调 percentOnly（带 +/-）', /pctText: percentOnly\(/.test(panel), false)
-  check('结余变化率也取绝对值', /Math\.abs\(Number\(pct\)\)/.test(panel), true)
-  check('箭头仍然渲染在百分比前面', /class="cmp-top-arrow"[\s\S]{0,120}?class="cmp-top-pct"/.test(panel), true)
-  check('不再引入带符号的百分比工具', /percentText, percentOnly/.test(panel), false)
+  check('上方大字是变化金额', /class="cmp-top-diff"[\s\S]{0,80}?top1\.diffText/.test(panel), true)
+  check('结余大字也是金额', /class="cmp-top-diff"[\s\S]{0,80}?balancePart\.diffText/.test(panel), true)
+  check('上方不再有百分比', /cmp-top-pct/.test(panel), false)
+  check('分类行不再有百分比', /cmp-row-pct/.test(panel), false)
+  check('不再有百分比箭头函数', /arrowOfPct/.test(panel), false)
+  check('分类用排序后的列表', /v-for="c in sortedCategories"/.test(panel), true)
+  check('排序走公共纯函数', /sortCompareCategories/.test(panel), true)
+
+  // 纯函数：百分比排序
+  const cats = [
+    { id: 'a', pct: 20, diff: 100, current: 600 },
+    { id: 'b', pct: null, diff: 300, current: 300 },
+    { id: 'c', pct: -50, diff: -50, current: 50 },
+    { id: 'd', pct: 80, diff: 40, current: 90 }
+  ]
+  check('按百分比从高到低', sortCompareCategories(cats).map((c) => c.id), ['b', 'd', 'a', 'c'])
+  check('上期为 0 当 100', comparePctValue(cats[1]), 100)
+  check('不改入参', cats.map((c) => c.id), ['a', 'b', 'c', 'd'])
 }
 
 console.log('=== 12. AI 回溯日期的默认时刻 ===')

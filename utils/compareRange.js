@@ -400,3 +400,42 @@ export function compareRangeLabel(cr) {
    */
   return `对比 ${f(cr.prevStart)}~${f(cr.prevEnd)}`
 }
+
+/**
+ * 分类对比行的「变化百分比」排序值。
+ *
+ * 上期为 0（pct = null）时：
+ *   本期有数 → 当作 100%（和柱状图口径一致，新增分类排在 100% 档）；
+ *   本期也没数 → 0。
+ *
+ * @param {{pct:number|null, current:number}} row
+ * @returns {number}
+ */
+export function comparePctValue(row) {
+  if (!row) return 0
+  if (row.pct === null || row.pct === undefined) {
+    return Number(row.current) > 0 ? 100 : 0
+  }
+  return Number(row.pct) || 0
+}
+
+/**
+ * 分类行按变化百分比从高到低排序（统计页同比 / 环比面板）。
+ *
+ * ★ 为什么要排 ★
+ *   用户要求「分类排序按照百分比从高到低」：
+ *   涨得最凶的排最上面，跌得最多的沉底，一眼看到最该关注的项。
+ * ★ 同百分比时按变化金额绝对值降序 ★
+ *   保证渲染顺序稳定，不会每次刷新换个位置。
+ *
+ * @param {Array} categories getPeriodComparison().categories
+ * @returns {Array} 新数组（不改入参）
+ */
+export function sortCompareCategories(categories = []) {
+  return (categories || []).slice().sort((a, b) => {
+    const pa = comparePctValue(a)
+    const pb = comparePctValue(b)
+    if (pb !== pa) return pb - pa
+    return Math.abs(Number(b.diff) || 0) - Math.abs(Number(a.diff) || 0)
+  })
+}

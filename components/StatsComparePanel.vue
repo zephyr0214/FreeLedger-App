@@ -50,11 +50,12 @@
           上下堆会让第二项掉出首屏，用户只看到一半。
       -->
       <!--
-        上半两项（本轮用户第 9c 条）
+        上半两项
         ★ 不显示正负号，改用上下箭头 ★
           带符号的 -1234.00 要先看符号再看数，箭头一眼就知道方向。
-        ★ 百分比字号大、金额字号小 ★
-          百分比是「变化多剧烈」的结论，金额是补充证据。
+        ★ 大字是变化金额（用户要求）★
+          以前这里放百分比，现在直接放差额金额，
+          本期 / 上期的绝对值放在下方两行做对照。
         ★ 本期 / 上期分两行 ★
           金额不带符号、不带颜色语义：又带箭头又带正负号会重复表达。
       -->
@@ -62,13 +63,14 @@
         <view class="cmp-top-item">
           <text class="cmp-top-label">{{ type === 'expense' ? '支出变化' : '收入变化' }}</text>
           <!--
-            ★ 上方两个大的变化居中（用户本轮第 2 条）★
-              用户原话「上方两个大的变化居中显示」。
-              箭头前置、百分比大字号，整块水平居中。
+            ★ 大的变化改成「金额」（用户要求）★
+              以前这里显示百分比；现在直接显示差额金额，
+              比「涨了 12%」更直观 —— 到底差多少钱一眼就能看到。
+              方向仍然交给箭头，金额本身不带正负号。
           -->
           <view class="cmp-top-main">
             <text v-if="top1.arrow" class="cmp-top-arrow" :style="{ color: top1.color }">{{ top1.arrow }}</text>
-            <text class="cmp-top-pct" :style="{ color: top1.color }">{{ top1.pctText }}</text>
+            <text class="cmp-top-diff" :style="{ color: top1.color }">{{ top1.diffText }}</text>
           </view>
           <!-- ★ 本期 / 上期左右对齐（像恩格尔那样：标签左、金额右）★ -->
           <view class="cmp-top-amounts">
@@ -89,7 +91,7 @@
           <text class="cmp-top-label">结余变化</text>
           <view class="cmp-top-main">
             <text v-if="balancePart.arrow" class="cmp-top-arrow" :style="{ color: balancePart.color }">{{ balancePart.arrow }}</text>
-            <text class="cmp-top-pct" :style="{ color: balancePart.color }">{{ balancePart.pctText }}</text>
+            <text class="cmp-top-diff" :style="{ color: balancePart.color }">{{ balancePart.diffText }}</text>
           </view>
           <view class="cmp-top-amounts">
             <view class="cmp-top-amount-row">
@@ -112,20 +114,24 @@
           原来柱子 flex:1 吃掉剩余全部宽度，窄屏上数字被挤没；
           现在给一个固定上限宽度。
       -->
-      <view v-if="comparison.categories.length === 0" class="card-empty">
+      <view v-if="sortedCategories.length === 0" class="card-empty">
         <text class="empty-text">这两段时间都没有可比的{{ type === 'expense' ? '支出' : '收入' }}</text>
       </view>
       <view v-else class="cmp-chart">
+        <!-- 按变化百分比从高到低排；百分比本身不再显示（用户要求） -->
         <view
-          v-for="c in comparison.categories"
+          v-for="c in sortedCategories"
           :key="c.id"
           class="cmp-row"
         >
           <view class="rank-dot" :style="{ backgroundColor: c.color }" />
           <text class="cmp-row-name ellipsis">{{ c.name }}</text>
           <!--
-            ★ 金额也不显示正负号，改用上下箭头（用户本轮第 2 条）★
+            ★ 金额也不显示正负号，改用上下箭头 ★
               箭头 + 绝对值，比「+¥12.00 / -¥8.50」少一个符号、多一个方向。
+            ★ 百分比已删除（用户要求）★
+              下方每行只留变化金额，右侧柱状图继续表达涨跌幅度；
+              百分比数字全部去掉后，整行更干净、名字也能留更多空间。
           -->
           <view class="cmp-row-num">
             <text v-if="arrowOf(c.diff)" class="cmp-row-arrow" :style="{ color: diffColor(c.diff) }">{{ arrowOf(c.diff) }}</text>
@@ -133,25 +139,6 @@
               class="cmp-row-diff"
               :style="{ color: diffColor(c.diff) }"
             >{{ absDiffText(c.diff) }}</text>
-            <!--
-              ★ 百分比前面也要箭头（用户本轮第 1 条）★
-                两个数各自带一个箭头：金额和百分比是两个独立的量，
-                只给金额配箭头时，百分比那一列看上去是「无方向」的。
-            -->
-            <!--
-              ★ 上期为 0 也给箭头（用户本轮）★
-                之前这种情况显示「新增」且不给箭头；
-                现在改成正常显示「100%」，那就必须有箭头指方向。
-            -->
-            <text
-              v-if="arrowOfPct(c)"
-              class="cmp-row-arrow cmp-row-arrow-pct"
-              :style="{ color: diffColor(c.diff) }"
-            >{{ arrowOfPct(c) }}</text>
-            <text
-              class="cmp-row-pct"
-              :style="{ color: diffColor(c.diff) }"
-            >{{ absPercentText(c.pct, c.current) }}</text>
           </view>
           <!-- 双向柱：中线固定在中点，向右多、向左少 -->
           <view class="cmp-row-bar">
@@ -194,7 +181,7 @@
  */
 import { computed } from 'vue'
 import MoneyText from './MoneyText.vue'
-import { compareRangeLabel, balanceChangePercent } from '@/utils/compareRange.js'
+import { compareRangeLabel, sortCompareCategories, comparePctValue } from '@/utils/compareRange.js'
 
 export default {
   name: 'StatsComparePanel',
@@ -250,82 +237,62 @@ export default {
     /**
      * 上半第一项：支出 / 收入的变化
      *
-     * ★ 百分比与金额都给（用户明确要求）★
-     *   百分比说明「相对变化多剧烈」，金额说明「实际差多少钱」，
-     *   只看一个都得自己心算。
+     * ★ 大字改成金额（用户要求）★
+     *   百分比不再显示，直接显示差额金额：
+     *   方向靠 ↑/↓，金额本身不带正负号。
      */
     const top1 = computed(() => {
       const c = props.comparison
       const isExp = props.type === 'expense'
       if (!c) {
-        return { diff: 0, pctText: '—', arrow: '', color: 'var(--app-text-3)', curText: '0.00', prevText: '0.00' }
+        return { diff: 0, arrow: '', color: 'var(--app-text-3)', diffText: '¥0.00', curText: '0.00', prevText: '0.00' }
       }
       const cur = isExp ? c.current.expense : c.current.income
       const prev = isExp ? c.previous.expense : c.previous.income
       const diff = cur - prev
-      const p = Number(prev) || 0
-      const pct = p === 0 ? null : Math.round(((cur - p) / p) * 1000) / 10
       return {
         diff,
         /*
-         * ★ 百分比不带正负号（用户本轮要求）★
-         *   用户原话：「四个大的变化率的值还是箭头和符号共存的，
-         *   我要的是只保留箭头，不显示 +- 号」。
-         *
-         *   之前用 percentText()，它返回的是 '+12.3%' / '-8%'——
-         *   前面已经有一个 ↑/↓ 箭头了，再带一个正负号就是
-         *   同一件事说两遍（↑+12.3% / ↓-8%），看起来很乱。
-         *   用 absPercentText 只给绝对值：↑ 12.3% / ↓ 8%。
-         */
-        pctText: absPercentText(pct, cur),
-        /*
-         * ★ 用箭头代替正负号（用户第 9c 条）★
-         *   上升 ↑ / 下降 ↓ / 持平—。与百分比同色，
-         *   因为它们表达的是同一件事（方向 + 幅度）。
-         */
-        /*
-         * ★ 上期为 0 也要箭头（用户本轮）★
-         *   上期为 0、本期有数时，百分比已经显示为「100%」，
-         *   配一个 ↑ 才能读成「从 0 涨到有」。
-         *   持平时不画破折号（会和数字挤在一起像负号）。
+         * ★ 用箭头代替正负号 ★
+         *   上升 ↑ / 下降 ↓ / 持平不画。
          */
         arrow: diff > 0 ? '↑' : diff < 0 ? '↓' : '',
         color: diffColor(diff),
+        diffText: absDiffText(diff),
         curText: (cur / 100).toFixed(2),
         prevText: (prev / 100).toFixed(2)
       }
     })
 
-    /** 上半第二项：结余变化 */
+    /** 上半第二项：结余变化（同样只显示金额，不显示百分比） */
     const balancePart = computed(() => {
       const c = props.comparison
       if (!c) {
-        return { pctText: '—', arrow: '', color: 'var(--app-text-3)', curText: '0.00', prevText: '0.00' }
+        return { arrow: '', color: 'var(--app-text-3)', diffText: '¥0.00', curText: '0.00', prevText: '0.00' }
       }
-      /*
-       * ★ 结余的百分比要单独算 ★
-       *   结余可以是负数，用普通百分比公式时分母为负会把方向翻反
-       *   （上期 -100、本期 +50 会算成 -150%，明明是变好）。
-       *   所以上期结余 <= 0 时不给百分比。
-       */
-      const pct = balanceChangePercent(c.current.balance, c.previous.balance)
       return {
-        /*
-         * ★ 结余也一样：只给绝对值百分比，方向交给箭头 ★
-         *   这里不能用 absPercentText：它在 pct 为 null 时返回 '100%'，
-         *   那是「上期为 0」的语义；而结余的 null 是「上期结余 <= 0」，
-         *   算不出百分比，应当显示破折号。
-         */
-        pctText: pct === null || pct === undefined ? '—'
-          : `${Math.abs(Number(pct)) % 1 === 0 ? Math.abs(Number(pct)).toFixed(0) : Math.abs(Number(pct)).toFixed(1)}%`,
         arrow: balanceDiff.value > 0 ? '↑' : balanceDiff.value < 0 ? '↓' : '',
         color: balanceDiff.value > 0
           ? 'var(--app-success)'
           : balanceDiff.value < 0 ? 'var(--app-danger)' : 'var(--app-text-3)',
+        diffText: absDiffText(balanceDiff.value),
         curText: (c.current.balance / 100).toFixed(2),
         prevText: (c.previous.balance / 100).toFixed(2)
       }
     })
+
+    /**
+     * 分类列表：按变化百分比从高到低排序（用户要求）
+     *
+     * ★ 上期为 0 怎么排 ★
+     *   pctOf 把「上期为 0、本期有数」当成 100%（与柱状图口径一致），
+     *   所以新增分类会排在 100% 那一档，而不是沉到最底下。
+     * ★ 百分比相同 ★
+     *   再按变化金额的绝对值降序，保证每次渲染顺序稳定。
+     */
+    const sortedCategories = computed(() =>
+      sortCompareCategories((props.comparison && props.comparison.categories) || [])
+    )
 
     /**
      * 双向柱状图的刻度：固定 ±100%
@@ -353,9 +320,7 @@ export default {
 
     /** 一行的变化幅度（百分比）：null（上期为 0）当 100 看 */
     function pctOf(c) {
-      if (!c) return 0
-      if (c.pct === null || c.pct === undefined) return Number(c.current) > 0 ? PCT_CAP : 0
-      return Number(c.pct) || 0
+      return comparePctValue(c)
     }
 
     function barWidth(row) {
@@ -391,19 +356,6 @@ export default {
     }
 
 /**
-     * 百分比也去掉正负号（方向交给箭头）
-     *
-     * ★ 不再显示「新增」（用户本轮）★
-     *   用户原话「不要显示新增了，就是上箭头100%」。
-     *   上期为 0 → 从 0 到有，比例上就看作 100%，配一个 ↑ 一起读。
-     */
-    function absPercentText(pct, cur) {
-      if (pct === null || pct === undefined) return Number(cur) > 0 ? '100%' : '—'
-      const v = Math.abs(Number(pct))
-      return `${v % 1 === 0 ? v.toFixed(0) : v.toFixed(1)}%`
-    }
-
-    /**
      * 方向箭头（0 = 不显示）
      *
      * ★ 0 不给箭头，也不给破折号 ★
@@ -416,27 +368,11 @@ export default {
       return d > 0 ? '↑' : '↓'
     }
 
-    /**
-     * 百分比前面的箭头
-     *
-     * ★ 上期为 0 也要箭头（用户本轮）★
-     *   之前它返回空字符串，因为当时文案是「新增」，
-     *   给箭头会重复表达。现在文案已改成「100%」，
-     *   没有箭头就不知道是涨还是跌了。
-     *
-     * @param {{diff:number, pct:number|null}} c 分类行数据
-     * @returns {string} '↑' / '↓' / ''（不显示）
-     */
-    function arrowOfPct(c) {
-      if (!c) return ''
-      return arrowOf(c.diff)
-    }
-
     return {
       pickLevel, pickType,
-      rangeHint, balanceDiff, top1, balancePart,
+      rangeHint, balanceDiff, top1, balancePart, sortedCategories,
       barWidth, diffColor,
-      absDiffText, absPercentText, arrowOf, arrowOfPct
+      absDiffText, arrowOf
     }
   }
 }
@@ -502,10 +438,9 @@ export default {
 }
 
 /*
- * 百分比 + 箭头：居中、字号大（用户本轮第 2 条）
+ * 大的变化金额 + 箭头：居中、字号大
  *
  * ★ 居中而不是左对齐 ★
- *   用户原话「上方两个大的变化居中显示」。
  *   这两个数是整个面板的结论，居中看起来像「一个数字」而不是「一行文字」。
  */
 .cmp-top-main {
@@ -515,7 +450,7 @@ export default {
   gap: 6rpx;
 }
 
-.cmp-top-pct {
+.cmp-top-diff {
   font-size: 40rpx;
   font-weight: 600;
   line-height: 1.15;
@@ -581,14 +516,14 @@ export default {
 .cmp-chart {
   display: flex;
   flex-direction: column;
-  gap: 14rpx;
+  gap: 16rpx;
   margin-top: 20rpx;
 }
 
 .cmp-row {
   display: flex;
   align-items: center;
-  gap: 10rpx;
+  gap: 12rpx;
   min-width: 0;
 }
 
@@ -596,24 +531,16 @@ export default {
 .cmp-row-name {
   font-size: 24rpx;
   color: var(--app-text-2);
-  width: 170rpx;
+  width: 190rpx;
   flex-shrink: 0;
 }
 
-/* 变化金额：左对齐、固定宽，让每行的数字成列 */
-/*
- * 变化金额 + 百分比（带前置箭头）
- *
- * ★ 左对齐、固定宽 ★
- *   用户要求「不同行的金额和百分比、柱状图左侧都左对齐」。
- *   固定宽才能让每一行的同一列落在同一个 x 坐标上。
- */
+/* 变化金额 + 前置箭头：固定宽，让每行数字成列 */
 .cmp-row-num {
   display: flex;
   align-items: baseline;
   gap: 4rpx;
-  /* 两个箭头 + 金额 + 百分比，宽度跟着加 */
-  width: 238rpx;
+  width: 160rpx;
   flex-shrink: 0;
 }
 
@@ -626,26 +553,11 @@ export default {
   text-align: center;
 }
 
-/* 百分比前面那个箭头：比金额前的再小一点，免得两个箭头争戏 */
-.cmp-row-arrow-pct {
-  font-size: 18rpx;
-  width: 18rpx;
-  opacity: 0.85;
-}
-
 .cmp-row-diff {
   font-size: 24rpx;
   font-weight: 500;
   font-variant-numeric: tabular-nums;
-  width: 118rpx;
-  flex-shrink: 0;
-}
-
-/* 百分比：左对齐、固定宽 */
-.cmp-row-pct {
-  font-size: 22rpx;
-  font-variant-numeric: tabular-nums;
-  width: 82rpx;
+  width: 128rpx;
   flex-shrink: 0;
 }
 
@@ -658,13 +570,10 @@ export default {
   position: relative;
   /*
    * ★ 固定宽度 + 靠右 ★
-   *   用户反馈「双向柱状图为什么没有紧贴到右边？合理分散开」。
-   *   固定宽度是为了不让柱子随屏宽变长变短；
-   *   再用 margin-left: auto 把它推到行尾——
-   *   这样数字列和柱子之间的空白全部集中在中间，
-   *   两端各自靠边，色块才不会漂在半空中间。
+   *   百分比数字删掉后多出来的横向空间分给柱状图，
+   *   柱长更容易看出差异；固定宽度避免随屏宽忽长忽短。
    */
-  width: 130rpx;
+  width: 180rpx;
   margin-left: auto;
   flex-shrink: 0;
   height: 14rpx;
