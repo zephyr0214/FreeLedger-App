@@ -908,11 +908,12 @@ export async function setAccountBalanceDirect(accountId, targetCents) {
     await recalcBalance(accountId)
     await writeTodaySnapshot(accountId)
     /*
-     * ★ 这里刻意不调用 refreshBalanceSnapshots ★
-     *   「修改当前余额」是用户主动修正账户现状，不产生流水；
-     *   按约定历史流水的余额保持原样（下一个版本起新流水才按新余额记）。
-     *   这是所有改余额操作里唯一的例外，其它路径都会刷新整条时间线。
+     * ★ 直接改余额也要刷新整条时间线（用户最新要求）★
+     *   以前「修改当前余额」不动历史快照，结果账户余额和历史流水
+     *   显示的数字对不上；现在所有会改变余额的路径统一重算，
+     *   不再保留例外。
      */
+    await refreshBalanceSnapshots(accountId)
   })
 
   return { changed: true, delta }
@@ -981,9 +982,9 @@ export async function recalcBalance(accountId) {
  *   把该账户整条时间线的 balance_after_cents / to_balance_after_cents
  *   全部重算一遍。
  *
- * ★ 唯一的例外：setAccountBalanceDirect（修改当前余额）★
- *   那个入口只改期初余额、不产生流水，按产品约定历史余额保持原样，
- *   所以它**不调用**本函数（见该函数的注释）。
+ * ★ 所有改余额的入口都要调用（用户最新要求）★
+ *   包括「修改当前余额」setAccountBalanceDirect —— 不再保留例外，
+ *   这样账户余额和每一行流水的快照永远一致。
  *
  * ★ 口径与迁移 v26 / recalcBalance 一致 ★
  *   · 六类结算差额不计余额，直接排除；

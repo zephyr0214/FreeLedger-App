@@ -222,14 +222,14 @@ console.log('=== 流水余额快照（v26）===')
   check('导入重算也刷新快照', /await refreshBalanceSnapshots\(acc\.id\)/.test(account), true)
 
   /*
-   * ★ 唯一例外：「修改当前余额」不改历史快照 ★
-   *   从 setAccountBalanceDirect 定义截到下一个导出，确认里面没有刷新调用。
+   * ★ 直接改余额也要刷新快照（用户最新要求）★
+   *   所有会改变账户余额的路径统一处理，不再保留例外。
    */
   const directStart = account.indexOf('export async function setAccountBalanceDirect')
   const directEnd = account.indexOf('export async function recalcBalance', directStart)
   const directBody = directStart >= 0 ? account.slice(directStart, directEnd) : ''
   check('找到直接改余额函数', directBody.length > 0, true)
-  check('直接改余额不刷新历史快照', /await refreshBalanceSnapshots\(/.test(directBody), false)
+  check('直接改余额也刷新整条时间线', /await refreshBalanceSnapshots\(accountId\)/.test(directBody), true)
 
   const reimburse = read('api/reimburse.js')
   check('报销到账刷新快照', /refreshBalanceSnapshots\(input\.accountId\)/.test(reimburse), true)

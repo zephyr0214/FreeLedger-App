@@ -320,11 +320,12 @@
         class="card"
         :style="panelOrderStyle('heatmap')"
       >
-        <view class="card-head">
-          <text class="card-title">热力图</text>
-          <text class="card-sub">全年</text>
-        </view>
+        <!--
+          标题和年份切换都在 YearHeatmap 的头部：
+          标题在左、年份切换在右上角（用户要求，不再显示「全年」小字）
+        -->
         <YearHeatmap
+          title="热力图"
           :year="heatYear"
           :day-data="heatYearData"
           :min-year="heatMinYear"

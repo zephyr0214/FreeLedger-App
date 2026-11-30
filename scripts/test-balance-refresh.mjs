@@ -158,13 +158,16 @@ console.log('=== 修改旧流水金额：后续行跟着变 ===')
   check('t5 余额', s.t5[0], 86000)
 }
 
-console.log('=== 直接把余额改成目标值：历史快照不动 ===')
+console.log('=== 直接把余额改成目标值：整条时间线也重算 ===')
 
 {
-  const before = snapshots(db)
   await mod.setAccountBalanceDirect('acc_a', 999999)
-  const after = snapshots(db)
-  check('历史快照保持原样', after, before)
+  const s = snapshots(db)
+  // 新的期初 = 999999 + 34000（支出/转出）- 20000（收入）= 1013999
+  check('t1 余额跟着新期初', s.t1[0], 1033999)
+  check('t2 余额跟着新期初', s.t2[0], 1025999)
+  check('t3 余额跟着新期初', s.t3[0], 1000999)
+  check('t5 余额等于目标值', s.t5[0], 999999)
 
   const acc = db.prepare('SELECT balance_cents FROM account WHERE id = ?').get('acc_a')
   check('账户当前余额已改成目标值', acc.balance_cents, 999999)
