@@ -2589,15 +2589,24 @@ async function migrateTxnBalanceAfter() {
     }
 
     for (const r of rows) {
-      const amt = Math.abs(Number(r.amount_cents) || 0)
+      const amt = Math.abs(Number(r.amount_cents)) || 0
       if (r.account_id === acc.id) {
         if (r.type === 'expense' || r.type === 'transfer') running -= amt
         else if (r.type === 'income') running += amt
       } else if (r.to_account_id === acc.id) {
         running += amt
       }
-      batch.push({ id: r.id, value: running })
-      if (batch.length >= 200) await flush()
+      /*
+       * ★ 只写「本账户是转出方」的行 ★
+       *   一笔转账同时出现在转出方和转入方的累计里；
+       *   如果两边都写 balance_after_cents，后跑的转入方会覆盖先写的转出方，
+       *   流水行显示的余额就变成「对方账户的余额」。
+       *   行上展示的余额按 account_id（转出方）口径，只由那一侧写入。
+       */
+      if (r.account_id === acc.id) {
+        batch.push({ id: r.id, value: running })
+        if (batch.length >= 200) await flush()
+      }
     }
     await flush()
   }

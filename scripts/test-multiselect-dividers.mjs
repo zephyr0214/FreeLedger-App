@@ -175,6 +175,17 @@ console.log('=== 流水余额快照（v26）===')
   check('迁移链有 v26', /version: 26/.test(db), true)
   check('v26 用 migrateTxnBalanceAfter', /up: migrateTxnBalanceAfter/.test(db), true)
   check('迁移会加列', /ALTER TABLE txn ADD COLUMN balance_after_cents/.test(db), true)
+  /*
+   * ★ 转账不能写两次 ★
+   *   一笔转账同时出现在转出方和转入方的累计里；
+   *   如果两边都写，后跑的转入方会覆盖转出方的余额。
+   *   只允许 account_id 是当前账户的那些行写回。
+   */
+  check(
+    '迁移只写转出方视角',
+    /if \(r\.account_id === acc\.id\) \{\s*\n\s*batch\.push\(\{ id: r\.id, value: running \}\)/.test(db),
+    true
+  )
 
   const txn = read('api/transaction.js')
   check('创建后写余额快照', /await snapshotBalanceAfter\(id, finalAccountId\)/.test(txn), true)
