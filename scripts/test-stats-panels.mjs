@@ -90,7 +90,7 @@ const KEYS = STATS_PANEL_DEFS.map((d) => d.key)
  *   数量本身没有意义 —— 改成一个下限断言，防止误删。
  */
 const EXPECTED_KEYS = [
-  'category', 'account', 'trend', 'comparison', 'mom', 'engel',
+  'category', 'account', 'trend', 'heatmap', 'comparison', 'mom', 'engel',
   'savings', 'budget', 'average', 'top'
 ]
 
@@ -174,17 +174,17 @@ check('移动不影响 hidden', moveStatPanel({ order: [], hidden: ['top'] }, 'a
  * 上移必须跳过隐藏项，否则点了箭头「什么都不发生」。
  */
 const withHidden = { order: [...EXPECTED_KEYS], hidden: ['trend'] }
-// 已显示序列是 category, account, comparison, engel, average, top
-// 对 comparison 点 ↑：跨过隐藏的 trend，换到 account 之前
+// 已显示序列是 category, account, heatmap, comparison, engel, ...
+// 对 comparison 点 ↑：跨过隐藏的 trend，和 heatmap 换位
 check(
   '上移跳过隐藏项',
   moveStatPanel(withHidden, 'comparison', -1).order.slice(0, 4),
-  ['category', 'comparison', 'account', 'trend']
+  ['category', 'account', 'trend', 'comparison']
 )
 check(
   '下移跳过隐藏项',
   moveStatPanel(withHidden, 'account', 1).order.slice(0, 4),
-  ['category', 'trend', 'comparison', 'account']
+  ['category', 'trend', 'heatmap', 'account']
 )
 
 /*

@@ -708,17 +708,43 @@ export async function getAllDailyTotals() {
 export async function getYearDailyTotals(yearKey) {
   const y = String(yearKey || '')
   if (!y) return {}
+  return getDailyTotalsByWhere('year_key = ?', [y])
+}
+
+/**
+ * 按天聚合任意起止区间的收支合计（统计页「热力图」面板用）。
+ *
+ * ★ 只统计所选区间 ★
+ *   热力图跟着统计页的时间筛选走：选了近一月就只画这 30 天，
+ *   选了某个月就只画那个月，不会把区间外的数据混进来。
+ *
+ * @param {string} startDay YYYY-MM-DD（空 = 不限）
+ * @param {string} endDay   YYYY-MM-DD（空 = 不限）
+ * @returns {Promise<Object<string,{expense:number, income:number, count:number}>>}
+ */
+export async function getDailyTotalsRange(startDay, endDay) {
+  const a = String(startDay || '')
+  const b = String(endDay || '')
+  if (!a || !b) return {}
+  return getDailyTotalsByWhere('occurred_day >= ? AND occurred_day <= ?', [a, b])
+}
+
+/**
+ * 「按天聚合」的公共实现：日期键 + 支出 / 收入 / 笔数。
+ * 口径与月历一致：exclude_from_stats = 1 的流水不计入。
+ */
+async function getDailyTotalsByWhere(where, params) {
   const rows = await query(
     `SELECT occurred_day,
             COALESCE(SUM(CASE WHEN type='expense' THEN amount_cents ELSE 0 END),0) AS exp,
             COALESCE(SUM(CASE WHEN type='income'  THEN amount_cents ELSE 0 END),0) AS inc,
             COUNT(*) AS cnt
      FROM txn
-     WHERE year_key = ? AND deleted_at IS NULL
+     WHERE ${where} AND deleted_at IS NULL
        AND COALESCE(exclude_from_stats, 0) = 0
      GROUP BY occurred_day
      ORDER BY occurred_day ASC`,
-    [y]
+    params
   )
   const map = {}
   for (const r of rows) {

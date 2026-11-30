@@ -53,6 +53,24 @@ export function parseDayKey(dayKey) {
 }
 
 /**
+ * 两个日期之间**含首尾**的天数。
+ *
+ * 「近一月」= 今天往前 29 天 ~ 今天 → 30 天，正好是热力图的最小可绘制区间。
+ * 起止为空 / 非法时返回 0（调用方据此不画图）。
+ *
+ * @param {string} startDay YYYY-MM-DD
+ * @param {string} endDay   YYYY-MM-DD
+ * @returns {number}
+ */
+export function dayCountInclusive(startDay, endDay) {
+  if (!startDay || !endDay) return 0
+  const a = parseDayKey(startDay)
+  const b = parseDayKey(endDay)
+  if (Number.isNaN(a.getTime()) || Number.isNaN(b.getTime())) return 0
+  return Math.floor((b.getTime() - a.getTime()) / 86400000) + 1
+}
+
+/**
  * 三级选择（年/月/日）-> 查询区间
  *
  * 约定（0 表示「全部」）：

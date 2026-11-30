@@ -1,10 +1,12 @@
 /**
- * 年度热力图的纯计算工具（个人信息页）
+ * 年度热力图的纯计算工具（个人信息页 / 统计页热力图）
  *
  * ★ 为什么放在 utils ★
  *   格子怎么排、颜色分几档全是纯函数逻辑，可以脱离页面用 Node 测试；
  *   组件只负责画。项目里月历/图表的等级计算也都在 utils 层。
  */
+
+import { parseDayKey, dayCountInclusive } from './date.js'
 
 /** 两位补零 */
 function pad2(n) {
@@ -198,4 +200,79 @@ export function yearHeatTotal(dayData) {
     sum += Number(d && d.expense) || 0
   }
   return sum
+}
+
+/**
+ * 生成「任意区间」的热力图周列（统计页热力图面板用）
+ *
+ * ★ 只画所选区间 ★
+ *   从 startDay 所在周的周一开始、endDay 所在周的周日结束；
+ *   区间外的补位格 inRange=false（组件画透明），不会混进别的日期。
+ *
+ * ★ 少于 minDays 不画 ★
+ *   用户要求：天数小于 30 不予绘制。返回 { days, weeks: [] }，
+ *   调用方据此整块隐藏（不是画一张空白图）。
+ *
+ * @param {string} startDay YYYY-MM-DD
+ * @param {string} endDay   YYYY-MM-DD
+ * @param {Object<string,{expense:number,count?:number}>} dayData
+ * @param {number} minDays 最少天数（默认 30）
+ * @returns {{days:number, weeks:Array<{label:string, cells:Array}>}}
+ */
+export function buildRangeHeatWeeks(startDay, endDay, dayData, minDays = 30) {
+  const days = dayCountInclusive(startDay, endDay)
+  if (!days || days < minDays) return { days: days || 0, weeks: [] }
+
+  const start = parseDayKey(startDay)
+  const end = parseDayKey(endDay)
+  if (Number.isNaN(start.getTime()) || Number.isNaN(end.getTime())) {
+    return { days: 0, weeks: [] }
+  }
+
+  const thresholds = heatThresholds(dayData)
+
+  /* 网格从包含开始日的那一周的周一开始，到结束日那一周的周日结束 */
+  const startOffset = (start.getDay() + 6) % 7 // 周一 = 0
+  const gridStart = new Date(start.getFullYear(), start.getMonth(), start.getDate() - startOffset)
+  const endOffset = (end.getDay() + 6) % 7
+  const gridEnd = new Date(end.getFullYear(), end.getMonth(), end.getDate() + (6 - endOffset))
+
+  const weekCount = Math.floor((gridEnd - gridStart) / 86400000 / 7) + 1
+  const weeks = []
+
+  for (let w = 0; w < weekCount; w++) {
+    const cells = []
+    // 区间第一天那一周先标起始月份；之后哪周出现「1 号」就标那个月
+    let label = w === 0 ? `${start.getMonth() + 1}月` : ''
+
+    for (let d = 0; d < 7; d++) {
+      const date = new Date(
+        gridStart.getFullYear(),
+        gridStart.getMonth(),
+        gridStart.getDate() + w * 7 + d
+      )
+      const inRange = date.getTime() >= start.getTime() && date.getTime() <= end.getTime()
+      const key = inRange
+        ? `${date.getFullYear()}-${pad2(date.getMonth() + 1)}-${pad2(date.getDate())}`
+        : `pad-${w}-${d}`
+
+      if (!label && inRange && date.getDate() === 1) {
+        label = `${date.getMonth() + 1}月`
+      }
+
+      const v = inRange ? (dayData && dayData[key]) || null : null
+      const expense = Number(v && v.expense) || 0
+      cells.push({
+        key,
+        inRange,
+        expense,
+        count: Number(v && v.count) || 0,
+        level: inRange ? heatLevelOf(expense, thresholds) : 0
+      })
+    }
+
+    weeks.push({ label, cells })
+  }
+
+  return { days, weeks }
 }

@@ -120,7 +120,7 @@
           </view>
           <!-- 矩形树图：面积表达金额，在组件管理里切换 -->
           <view v-else class="treemap-wrap">
-            <image class="treemap-img" :src="categoryTreemapUri" mode="widthFix" />
+            <TreemapChart :items="categoryStats" :total="categoryTotal" />
           </view>
 
           <!-- 下方：色点 + 分类名 + 笔数 + 总金额
@@ -201,7 +201,10 @@
             </view>
           </view>
           <view v-else class="treemap-wrap">
-            <image class="treemap-img" :src="accountViewTreemapUri" mode="widthFix" />
+            <TreemapChart
+              :items="accountViewList"
+              :total="accountViewMode === 'type' ? accountTypeTotal : accountTotal"
+            />
           </view>
           <view class="rank-list">
             <view
@@ -304,6 +307,28 @@
             </view>
           </view>
         </view>
+      </view>
+
+      <!--
+        ③a 热力图：只画所选区间
+        ★ 少于 30 天不绘制（用户要求）★
+          一个月都不到的区间，横轴只有几列，深浅几乎看不出趋势；
+          这里直接整块不渲染，而不是画一张缩在角落的小图。
+      -->
+      <view
+        v-if="panelVisible('heatmap') && heatmapDayCount >= 30"
+        class="card"
+        :style="panelOrderStyle('heatmap')"
+      >
+        <view class="card-head">
+          <text class="card-title">热力图</text>
+          <text class="card-sub">{{ rangeLabel }}</text>
+        </view>
+        <RangeHeatmap
+          :start-day="range.startDay"
+          :end-day="range.endDay"
+          :day-data="rangeDaily"
+        />
       </view>
 
       <!--
@@ -753,7 +778,8 @@ import { useSettingStore } from '@/stores/setting.js'
 import { useUiStore } from '@/stores/ui.js'
 import { gotoHomeAndAdd } from '@/utils/tabBar.js'
 import { donutToDataUri } from '@/utils/donut.js'
-import { treemapToDataUri } from '@/utils/treemap.js'
+import TreemapChart from '@/components/TreemapChart.vue'
+import RangeHeatmap from '@/components/RangeHeatmap.vue'
 import { clientXToChartX } from '@/utils/chart.js'
 import {
   getOverviewRange, getCategoryStatsRange, getSubCategoryStatsRange,
@@ -765,10 +791,11 @@ import {
 } from '@/api/stats.js'
 import { getEngelFoodIds } from '@/api/engel.js'
 import { listCategories } from '@/api/category.js'
+import { getDailyTotalsRange } from '@/api/transaction.js'
 import {
   selectionToRange, defaultSelection, selectionLabel,
   customToRange, customRangeLabel, defaultCustomRange, toDayKey,
-  trendBucketOf
+  trendBucketOf, dayCountInclusive
 } from '@/utils/date.js'
 /*
  * 组件管理（面板排序 / 显隐）
@@ -793,7 +820,7 @@ import { handleBackPress } from '@/utils/layerStack.js'
  */
 
 export default {
-  components: { AppHeader, MoneyText, TxnIcon, DateFilterBar, HeaderAction, AppTabBar, AppDialog, TxnFilterSheet, UpdateDialog, StatsComparePanel },
+  components: { AppHeader, MoneyText, TxnIcon, DateFilterBar, HeaderAction, AppTabBar, AppDialog, TxnFilterSheet, UpdateDialog, StatsComparePanel, TreemapChart, RangeHeatmap },
   setup() {
     const settingStore = useSettingStore()
     const uiStore = useUiStore()
@@ -867,6 +894,8 @@ export default {
     const dailyTrend = ref([])
     const averages = ref({ avgPerDay: 0, avgPerTxn: 0, count: 0, daysPassed: 0, maxDay: null })
     const topExpenses = ref([])
+    /** 热力图面板：所选区间的按日汇总 */
+    const rangeDaily = ref({})
 
     /* -------------------------------------------------- 同比 / 恩格尔 */
 
@@ -917,6 +946,15 @@ export default {
       dateMode.value === 'custom'
         ? customRangeLabel(customStart.value, customEnd.value)
         : selectionLabel(dateRange.value)
+    )
+
+    /**
+     * 所选区间的天数（含首尾）。
+     * 热力图面板用它决定画不画：少于 30 天整块不显示。
+     * 「全部时间」的 startDay/endDay 是空串 → 0 天 → 不画。
+     */
+    const heatmapDayCount = computed(() =>
+      dayCountInclusive(range.value.startDay, range.value.endDay)
     )
 
     /* -------------------------------------------------- 组件管理 */
@@ -1271,21 +1309,10 @@ export default {
      * ★ 配置存在 statsPanels.charts 里 ★
      *   组件管理页切换后写进 setting 表，统计页 onShow 会重新读面板配置，
      *   所以这里只做「读」——不反向修改，避免两个页面各持一份状态。
+     *   矩形树图的布局在 components/TreemapChart.vue 里按卡片实际宽度计算。
      */
     const categoryChartMode = computed(() => chartModeOf(statsPanels.value, 'category'))
     const accountChartMode = computed(() => chartModeOf(statsPanels.value, 'account'))
-
-    /** 分类统计矩形树图（SVG data URI） */
-    const categoryTreemapUri = computed(() =>
-      treemapToDataUri(categoryStats.value, { total: categoryTotal.value })
-    )
-
-    /** 账户统计矩形树图：和环形图用同一份账户 / 类别视图数据 */
-    const accountViewTreemapUri = computed(() =>
-      treemapToDataUri(accountViewList.value, {
-        total: accountViewMode.value === 'type' ? accountTypeTotal.value : accountTotal.value
-      })
-    )
 
     /**
      * 账户配色
@@ -1387,10 +1414,12 @@ export default {
         account: panelVisible('account'),
         average: panelVisible('average'),
         trend: panelVisible('trend'),
-        top: panelVisible('top')
+        top: panelVisible('top'),
+        // 热力图：区间至少 30 天才查、才画
+        heatmap: panelVisible('heatmap') && heatmapDayCount.value >= 30
       }
       try {
-        const [ov, cats, accs, accTypes, catAvgs, daily, avg, top] = await Promise.all([
+        const [ov, cats, accs, accTypes, catAvgs, daily, avg, top, heatDaily] = await Promise.all([
           getOverviewRange(r),
           // 分类统计：按面板的层级（一级/二级）查询
           show.category
@@ -1408,7 +1437,8 @@ export default {
             : Promise.resolve(null),
           show.trend ? getDailyTrendRange(r) : Promise.resolve(null),
           show.average ? getAveragesRange(r, averageStatType.value) : Promise.resolve(null),
-          show.top ? getTopExpensesRange(r, 10) : Promise.resolve(null)
+          show.top ? getTopExpensesRange(r, 10) : Promise.resolve(null),
+          show.heatmap ? getDailyTotalsRange(r.startDay, r.endDay) : Promise.resolve(null)
         ])
         if (seq !== loadSeq) return
 
@@ -1428,6 +1458,7 @@ export default {
           clearBarPick()
         }
         if (show.top) topExpenses.value = top
+        if (show.heatmap) rangeDaily.value = heatDaily || {}
         // 分类名映射由 loadExtras 的恩格尔任务统一刷新，避免重复查分类表
         if (seq !== loadSeq) return
 
@@ -2201,11 +2232,12 @@ export default {
       categoryLevel, averageLevel, accountViewMode,
       categoryStats, categoryAverages,
       dailyTrend, averages, topExpenses, overview,
-      primaryColor, pageStyle, rangeLabel, trendTitle, trendSubtitle, trendUnit, trendBucket,
+      primaryColor, pageStyle, rangeLabel, range, trendTitle, trendSubtitle, trendUnit, trendBucket,
+      rangeDaily, heatmapDayCount,
       categoryTotal, categoryDonutUri, accountTotal, accountTypeTotal,
       accountViewList, accountViewDonutUri,
       // 图表样式（环形图 / 矩形树图，组件管理里切换）
-      categoryChartMode, accountChartMode, categoryTreemapUri, accountViewTreemapUri,
+      categoryChartMode, accountChartMode,
       dailyExtremes,
       selectedBarIndex, selectedBar, barColor,
       onTrendTouchStart, onTrendTouchMove, onTrendTouchEnd,
@@ -2658,14 +2690,9 @@ export default {
   width: 100%;
 }
 
-/* 矩形树图：同样用 SVG data URI，宽度撑满、高度按 300:180 等比 */
+/* 矩形树图：宽高由组件自己按卡片实测宽度计算（height 也随之自适应） */
 .treemap-wrap {
   padding: 16rpx 0 28rpx;
-}
-
-.treemap-img {
-  width: 100%;
-  display: block;
 }
 
 /*

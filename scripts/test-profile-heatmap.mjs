@@ -117,7 +117,7 @@ console.log('=== 年度热力图：两块 GitHub 网格 ===')
 
   const api = read('api/transaction.js')
   check('有按年日汇总接口', /export async function getYearDailyTotals/.test(api), true)
-  check('按 year_key 过滤', /WHERE year_key = \? AND deleted_at IS NULL/.test(api), true)
+  check('按 year_key 过滤', /getDailyTotalsByWhere\('year_key = \?'/.test(api), true)
   check('有记账年份范围接口', /export async function getBookkeepingYearRange/.test(api), true)
   check('范围取最早流水年份', /SELECT MIN\(occurred_day\)/.test(api), true)
 }

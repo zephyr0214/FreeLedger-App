@@ -1,37 +1,36 @@
-import { svgToDataUri } from './chart.js'
-
 /**
- * 矩形树图（treemap）SVG 构建工具
+ * 矩形树图（treemap）布局工具
  *
  * ★ 和环形图并列的另一种「分类占比」画法 ★
  *   环形图看的是「比例」，但小占比的分类挤成细线看不清；
  *   矩形树图用面积表达金额，大块一目了然，适合「哪几类最花钱」。
  *   两者共用同一份统计数据，组件管理里按面板选择。
  *
- * ★ 为什么还是 SVG data URI ★
- *   和 utils/donut.js 同构：
- *     · 纯函数，node 里能直接单测（不需要起 App）；
- *     · 用 <image> 渲染，不依赖小程序/App 端对 SVG 内联标签的支持差异；
- *     · 文字可以直接画在色块里，不用另做绝对定位的覆盖层。
+ * ★ 为什么只算布局、不生成 SVG ★
+ *   上一版把整张图塞进固定 300×180 的 SVG，宽高比例是写死的，
+ *   手机上文字被缩得很小，换到大屏又会被放大。
+ *   现在布局算法输出**像素矩形**，由 components/TreemapChart.vue
+ *   用普通 view 绝对定位渲染：
+ *     · 宽高跟着卡片实际尺寸走（真正自适应）；
+ *     · 文字用 rpx 控制，不受 SVG 整体缩放影响；
+ *     · 点按 / 省略号交给 CSS，和全 App 其它文本行为一致。
  *
- * ★ 布局 ★
- *   viewBox 300×180（与环形图同高，切换样式时卡片高度基本不跳）。
- *   用 squarified（方形化）算法切分：先按金额从大到小排序，
- *   每次尝试把下一块并入当前行，直到行内长宽比变差为止，
- *   这样切出来的矩形接近正方形，不会出现一根根细长条。
+ * ★ 算法是 squarified（方形化）★
+ *   先按金额从大到小排序，每次尝试把下一块并入当前行，
+ *   直到行内长宽比变差为止 —— 切出来的矩形接近正方形，
+ *   不会出现一根根细长条。
  */
-
-/** viewBox 尺寸（与环形图一致，避免切换时高度跳动） */
-export const TREEMAP_SIZE = { width: 300, height: 180 }
 
 /** 默认最多画几块（其余合并成「其他」，方块太小文字放不下） */
 export const TREEMAP_MAX_TILES = 10
 
-/** 名称最多保留几个字（按块宽动态截断，这是上限） */
+/** 名称最多保留几个字（组件里还有 CSS 省略号兜底） */
 const MAX_NAME_LEN = 8
 
+/* ---------------------------------------------------- 工具 */
+
 /** 文字颜色按底色亮度决定 */
-function textColorOf(hex) {
+export function treemapTextColor(hex) {
   const m = /^#?([0-9a-f]{6})$/i.exec(String(hex || ''))
   if (!m) return '#ffffff'
   const n = parseInt(m[1], 16)
@@ -43,17 +42,10 @@ function textColorOf(hex) {
   return lum > 165 ? '#1f2329' : '#ffffff'
 }
 
-/** 只接受 #RRGGBB；非法颜色退回中性灰，避免 SVG 整块不渲染 */
-function safeColor(hex) {
-  return /^#?[0-9a-f]{6}$/i.test(String(hex || '')) ? (String(hex).startsWith('#') ? hex : `#${hex}`) : '#B8BEC7'
-}
-
-function escapeXml(s) {
-  return String(s === undefined || s === null ? '' : s)
-    .replace(/&/g, '&amp;')
-    .replace(/</g, '&lt;')
-    .replace(/>/g, '&gt;')
-    .replace(/"/g, '&quot;')
+/** 只接受 #RRGGBB；非法颜色退回中性灰 */
+export function treemapSafeColor(hex) {
+  const s = String(hex || '')
+  return /^#?[0-9a-f]{6}$/i.test(s) ? (s.startsWith('#') ? s : `#${s}`) : '#B8BEC7'
 }
 
 function clipName(name, maxChars) {
@@ -159,48 +151,50 @@ export function squarify(items, width, height) {
   return out
 }
 
-/* ---------------------------------------------------- SVG */
+/* ---------------------------------------------------- 组件用瓦片 */
 
 /**
- * 构建矩形树图 SVG。
+ * 把统计数据算成可以直接渲染的瓦片（像素坐标）。
  *
  * @param {Array<{name:string,amount:number,color:string}>} items
  * @param {object} opts
- *   total     合计金额（分）；缺省用 items 之和
- *   maxTiles  最多几块（默认 10，超出合并成「其他」）
- *   width/height viewBox 尺寸（默认 300×180）
- * @returns {string} SVG 字符串（不含 data: 前缀）
+ *   width/height  容器实际像素尺寸（由组件测量后传入，真正自适应）
+ *   total         合计金额（分）；缺省用 items 之和
+ *   maxTiles      最多几块（默认 10，超出合并成「其他」）
+ * @returns {Array<{
+ *   key:string,name:string,color:string,amount:number,
+ *   x:number,y:number,w:number,h:number,
+ *   pct:number,pctText:string,textColor:string,
+ *   showName:boolean,showPct:boolean
+ * }>}
  */
-export function buildTreemapSvg(items = [], opts = {}) {
-  const {
-    total: rawTotal,
-    maxTiles = TREEMAP_MAX_TILES,
-    width = TREEMAP_SIZE.width,
-    height = TREEMAP_SIZE.height
-  } = opts
+export function buildTreemapTiles(items = [], opts = {}) {
+  const width = Number(opts.width) || 0
+  const height = Number(opts.height) || 0
+  if (width <= 0 || height <= 0) return []
 
   const src = (items || [])
     .map((it) => ({
       name: String(it.name || ''),
       amount: Number(it.amount) || 0,
-      color: safeColor(it.color)
+      color: treemapSafeColor(it.color)
     }))
     .filter((it) => it.amount > 0)
     .sort((a, b) => b.amount - a.amount)
 
-  if (src.length === 0) return ''
+  if (src.length === 0) return []
 
-  const total = rawTotal !== undefined && rawTotal !== null && Number(rawTotal) > 0
-    ? Number(rawTotal)
+  const total = opts.total !== undefined && opts.total !== null && Number(opts.total) > 0
+    ? Number(opts.total)
     : src.reduce((s, it) => s + it.amount, 0)
-  if (!total) return ''
+  if (!total) return []
 
   /*
    * 超过上限时，前 maxTiles-1 块保留，剩下的合并成「其他」。
    * 小方块连名字都放不下，画出来只是一片噪声，不如合成一块。
    */
   let list = src
-  const cap = Math.max(1, Math.floor(maxTiles) || TREEMAP_MAX_TILES)
+  const cap = Math.max(1, Math.floor(opts.maxTiles) || TREEMAP_MAX_TILES)
   if (src.length > cap) {
     const head = src.slice(0, cap - 1)
     const rest = src.slice(cap - 1)
@@ -214,69 +208,33 @@ export function buildTreemapSvg(items = [], opts = {}) {
     height
   )
 
-  const parts = []
-  parts.push(
-    `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 ${width} ${height}" width="${width}" height="${height}">`
-  )
+  // 1.5px 的缝隙让相邻色块边界清楚，深浅色下都不会糊成一片
+  const gap = 1.5
 
-  for (const r of rects) {
-    // 1.5 的缝隙让相邻色块边界清楚，深浅色下都不会糊成一片
-    const gap = 1.5
-    const x = r.x + gap / 2
-    const y = r.y + gap / 2
+  return rects.map((r, i) => {
     const w = Math.max(0, r.w - gap)
     const h = Math.max(0, r.h - gap)
-    if (w <= 0 || h <= 0) continue
-
-    parts.push(
-      `<rect x="${x.toFixed(2)}" y="${y.toFixed(2)}" ` +
-      `width="${w.toFixed(2)}" height="${h.toFixed(2)}" ` +
-      `rx="3" fill="${r.color}"/>`
-    )
-
-    /*
-     * 文字：块太小就只上色不写字。
-     * 字数按宽度估算（中文约等于字号宽），高度够才显示占比第二行。
-     */
-    if (w < 26 || h < 14) continue
-
-    const fontSize = 9
-    const maxChars = Math.min(MAX_NAME_LEN, Math.max(1, Math.floor((w - 8) / fontSize)))
-    const name = clipName(r.name, maxChars)
     const pct = Math.round((r.amount / total) * 1000) / 10
     const pctText = Number.isInteger(pct) ? `${pct}%` : `${pct.toFixed(1)}%`
-    const fill = textColorOf(r.color)
-    const cx = x + w / 2
-    const cy = y + h / 2
-    const showPct = h >= 30 && w >= 34
-
-    if (showPct) {
-      parts.push(
-        `<text x="${cx.toFixed(2)}" y="${(cy - 2).toFixed(2)}" fill="${fill}" ` +
-        `font-size="${fontSize}" font-family="-apple-system, 'PingFang SC', sans-serif" ` +
-        `text-anchor="middle" dominant-baseline="middle">${escapeXml(name)}</text>`
-      )
-      parts.push(
-        `<text x="${cx.toFixed(2)}" y="${(cy + 9).toFixed(2)}" fill="${fill}" ` +
-        `font-size="8" font-family="-apple-system, 'PingFang SC', sans-serif" ` +
-        `text-anchor="middle" dominant-baseline="middle">${pctText}</text>`
-      )
-    } else {
-      parts.push(
-        `<text x="${cx.toFixed(2)}" y="${cy.toFixed(2)}" fill="${fill}" ` +
-        `font-size="${fontSize}" font-family="-apple-system, 'PingFang SC', sans-serif" ` +
-        `text-anchor="middle" dominant-baseline="middle">${escapeXml(name)}</text>`
-      )
+    /*
+     * 文字：块太小就只上色不写字。
+     * 字数按宽度估算（中文约等于字号宽），组件里再叠一层 CSS 省略号。
+     */
+    const maxChars = Math.min(MAX_NAME_LEN, Math.max(1, Math.floor((w - 6) / 10)))
+    return {
+      key: `${i}-${r.name}`,
+      name: clipName(r.name, maxChars),
+      color: r.color,
+      amount: r.amount,
+      x: r.x + gap / 2,
+      y: r.y + gap / 2,
+      w,
+      h,
+      pct,
+      pctText,
+      textColor: treemapTextColor(r.color),
+      showName: w >= 24 && h >= 12,
+      showPct: w >= 34 && h >= 28
     }
-  }
-
-  parts.push('</svg>')
-  return parts.join('')
-}
-
-/** 便捷封装：直接生成 data URI（供 <image :src> 用） */
-export function treemapToDataUri(items, opts) {
-  const svg = buildTreemapSvg(items, opts)
-  if (!svg) return ''
-  return svgToDataUri(svg)
+  })
 }

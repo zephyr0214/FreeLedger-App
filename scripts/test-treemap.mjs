@@ -5,16 +5,17 @@
  *
  * 覆盖：
  *   1. squarify 布局：矩形都在画布内、互不重叠、面积与金额成比例
- *   2. buildTreemapSvg：空数据 / 合并「其他」/ XML 转义 / 文字颜色
+ *   2. buildTreemapTiles：瓦片坐标 / 占比 / 文字颜色 / 上限合并「其他」
  *   3. 统计页接入：分类 / 账户面板按配置切换环形图或矩形树图
  *   4. 组件管理页：分类 / 账户面板有「环形图 / 矩形树图」切换
+ *   5. 组件宽高自适应：按容器实测宽度计算，高度随宽度变化
  */
 
 import { readFileSync } from 'fs'
 import { join, dirname, resolve } from 'path'
 import { fileURLToPath } from 'url'
 import {
-  squarify, buildTreemapSvg, treemapToDataUri, TREEMAP_SIZE, TREEMAP_MAX_TILES
+  squarify, buildTreemapTiles, treemapTextColor, TREEMAP_MAX_TILES
 } from '../utils/treemap.js'
 
 const ROOT = resolve(dirname(fileURLToPath(import.meta.url)), '..')
@@ -34,8 +35,8 @@ function check(name, actual, expected) {
   }
 }
 
-const W = TREEMAP_SIZE.width
-const H = TREEMAP_SIZE.height
+const W = 300
+const H = 180
 const EPS = 1e-6
 
 /* ------------------------------------------ 1. 布局 */
@@ -62,12 +63,9 @@ console.log('=== squarify：画布内、不重叠、面积成比例 ===')
   // value 1:2:3 → 面积 1:2:3
   const byId = {}
   for (const r of rects) byId[r.id] = area(r)
-  const ratio21 = byId.b / byId.a
-  const ratio32 = byId.c / byId.b
-  check('面积比 2:1', Math.abs(ratio21 - 2) < 0.02, true)
-  check('面积比 3:2', Math.abs(ratio32 - 1.5) < 0.02, true)
+  check('面积比 2:1', Math.abs(byId.b / byId.a - 2) < 0.02, true)
+  check('面积比 3:2', Math.abs(byId.c / byId.b - 1.5) < 0.02, true)
 
-  // 两两相交面积应为 0
   let overlap = 0
   for (let i = 0; i < rects.length; i++) {
     for (let j = i + 1; j < rects.length; j++) {
@@ -85,29 +83,38 @@ console.log('=== squarify：画布内、不重叠、面积成比例 ===')
   const rects = squarify([{ value: 5 }, { value: 0 }, { value: -3 }], W, H)
   check('零 / 负值被丢弃', rects.length, 1)
   check('只有一个时铺满', rects[0].w * rects[0].h, W * H)
-
   check('空数据返回空数组', squarify([], W, H), [])
 }
 
-/* ------------------------------------------ 2. SVG */
+/* ------------------------------------------ 2. 瓦片 */
 
-console.log('=== buildTreemapSvg ===')
+console.log('=== buildTreemapTiles ===')
 
 {
-  check('没有数据 → 空串', buildTreemapSvg([]), '')
-  check('金额全是 0 → 空串', buildTreemapSvg([{ name: 'a', amount: 0, color: '#ff0000' }]), '')
+  check('宽高非法 → 空数组', buildTreemapTiles([{ name: 'a', amount: 1 }], { width: 0, height: 100 }), [])
+  check('没有数据 → 空数组', buildTreemapTiles([], { width: W, height: H }), [])
+  check('金额全是 0 → 空数组', buildTreemapTiles([{ name: 'a', amount: 0, color: '#ff0000' }], { width: W, height: H }), [])
 
-  const svg = buildTreemapSvg([
+  const tiles = buildTreemapTiles([
     { name: '餐饮', amount: 6000, color: '#FF6B35' },
     { name: '交通', amount: 3000, color: '#1989FA' },
     { name: '购物', amount: 1000, color: '#FFD60A' }
-  ])
-  check('有 svg 根节点', /^<svg [^>]*viewBox="0 0 300 180"/.test(svg), true)
-  check('三块 rect', (svg.match(/<rect /g) || []).length, 3)
-  check('显示名称', /餐饮/.test(svg), true)
-  check('显示占比', /60%/.test(svg), true)
-  check('黄底用深色字', /fill="#1f2329"/.test(svg), true)
-  check('深底用白字', /fill="#ffffff"/.test(svg), true)
+  ], { width: W, height: H, total: 10000 })
+
+  check('三块瓦片', tiles.length, 3)
+  check('都在画布内', tiles.every((t) =>
+    t.x >= 0 && t.y >= 0 && t.x + t.w <= W + 0.01 && t.y + t.h <= H + 0.01
+  ), true)
+  check('占比 60%', tiles[0].pctText, '60%')
+  check('占比 30%', tiles[1].pctText, '30%')
+  check('占比 10%', tiles[2].pctText, '10%')
+  check('金额带回来', tiles[0].amount, 6000)
+  check('深底用白字', tiles[0].textColor, '#ffffff')
+
+  const yellow = buildTreemapTiles([{ name: '购物', amount: 100, color: '#FFD60A' }], { width: W, height: H })
+  check('浅底用深字', yellow[0].textColor, '#1f2329')
+  check('浅色亮度判断', treemapTextColor('#FFD60A'), '#1f2329')
+  check('深色亮度判断', treemapTextColor('#1989FA'), '#ffffff')
 }
 
 console.log('=== 超过上限合并「其他」===')
@@ -118,26 +125,25 @@ console.log('=== 超过上限合并「其他」===')
     amount: 1000 - i * 10,
     color: '#1989FA'
   }))
-  const svg = buildTreemapSvg(items, { maxTiles: TREEMAP_MAX_TILES })
-  check('最多画 10 块', (svg.match(/<rect /g) || []).length, TREEMAP_MAX_TILES)
-  check('出现「其他」', /其他/.test(svg), true)
-  check('「其他」用中性灰', /fill="#C9CED6"/.test(svg), true)
+  const tiles = buildTreemapTiles(items, { width: W, height: H, maxTiles: TREEMAP_MAX_TILES })
+  const other = tiles.find((t) => t.name === '其他')
+  check('最多 10 块', tiles.length, TREEMAP_MAX_TILES)
+  check('有「其他」块', !!other, true)
+  check('「其他」用中性灰', other && other.color, '#C9CED6')
+  check('金额总和不变', tiles.reduce((s, t) => s + t.amount, 0), items.reduce((s, t) => s + t.amount, 0))
 }
 
-console.log('=== XML 转义 ===')
+console.log('=== 小方块不写字 ===')
 
 {
-  const svg = buildTreemapSvg([{ name: '<a&b>', amount: 100, color: '#1989FA' }])
-  check('名称被转义', /&lt;a&amp;b&gt;/.test(svg), true)
-  check('不出现裸标签', /<a&b>/.test(svg), false)
-}
-
-console.log('=== data URI ===')
-
-{
-  const uri = treemapToDataUri([{ name: '餐饮', amount: 100, color: '#FF6B35' }])
-  check('是 svg data URI', uri.startsWith('data:image/svg+xml;charset=utf-8,'), true)
-  check('空数据 → 空串', treemapToDataUri([]), '')
+  const tiles = buildTreemapTiles([
+    { name: '特别大的分类', amount: 999900, color: '#1989FA' },
+    { name: '很小的分类', amount: 100, color: '#FFD60A' }
+  ], { width: W, height: H })
+  check('大块显示名称', tiles[0].showName, true)
+  check('大块显示占比', tiles[0].showPct, true)
+  check('小块不显示名称', tiles[tiles.length - 1].showName, false)
+  check('小块不显示占比', tiles[tiles.length - 1].showPct, false)
 }
 
 /* ------------------------------------------ 3. 统计页接入 */
@@ -146,16 +152,28 @@ console.log('=== 统计页：按配置切换图表 ===')
 
 {
   const stats = read('pages/stats/index.vue')
-  check('引入 treemapToDataUri', /import \{ treemapToDataUri \} from '@\/utils\/treemap\.js'/.test(stats), true)
+  check('引入 TreemapChart', /import TreemapChart from '@\/components\/TreemapChart\.vue'/.test(stats), true)
+  check('不再用 treemapToDataUri', /treemapToDataUri/.test(stats), false)
   check('引入 chartModeOf', /chartModeOf/.test(stats), true)
   check('分类图表模式', /categoryChartMode = computed/.test(stats), true)
   check('账户图表模式', /accountChartMode = computed/.test(stats), true)
   check('分类环形图有 v-if', /v-if="categoryChartMode === 'donut'"/.test(stats), true)
   check('分类矩形树图有 v-else', /v-else class="treemap-wrap"/.test(stats), true)
   check('账户环形图有 v-if', /v-if="accountChartMode === 'donut'"/.test(stats), true)
-  check('分类树图 URI', /categoryTreemapUri/.test(stats), true)
-  check('账户树图 URI', /accountViewTreemapUri/.test(stats), true)
-  check('树图撑满卡片宽度', /\.treemap-img \{[^}]*width: 100%/.test(stats), true)
+  check('分类用 TreemapChart', /<TreemapChart :items="categoryStats"/.test(stats), true)
+  check('账户用 TreemapChart', /<TreemapChart[\s\S]{0,80}:items="accountViewList"/.test(stats), true)
+}
+
+console.log('=== TreemapChart：宽高自适应 ===')
+
+{
+  const comp = read('components/TreemapChart.vue')
+  check('组件存在', /name: 'TreemapChart'/.test(comp), true)
+  check('按容器实测宽度', /boundingClientRect/.test(comp), true)
+  check('调用 buildTreemapTiles', /buildTreemapTiles/.test(comp), true)
+  check('高度由宽度推算', /boxHeight = computed\(\(\) => Math\.round\(boxWidth\.value \/ \(props\.ratio/.test(comp), true)
+  check('绝对定位渲染瓦片', /position: absolute/.test(comp), true)
+  check('瓦片用百分比文字', /tm-pct/.test(comp), true)
 }
 
 /* ------------------------------------------ 4. 组件管理页 */
