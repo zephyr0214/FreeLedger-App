@@ -73,7 +73,7 @@ console.log('=== 个人信息页：2 列 × 3 行统计 ===')
 {
   const profile = read('pages/settings/profile.vue')
 
-  const order = ['记账天数', '总笔数', '账户', '标签', '一级/二级分类', '周期']
+  const order = ['记账天数', '总笔数', '账户', '标签', '分类', '周期']
   let cursor = -1
   let ordered = true
   for (const label of order) {
@@ -82,6 +82,8 @@ console.log('=== 个人信息页：2 列 × 3 行统计 ===')
     cursor = idx
   }
   check('六项按指定顺序排列', ordered, true)
+  check('分类只显示总数', /label: '一级\/二级分类'/.test(profile), false)
+  check('分类统计不带 parent_id 拆分', /categoryRootCount|categoryChildCount/.test(profile), false)
 
   check('每格文字在左、数字在右', /\.stat-cell \{[^}]*flex-direction: row[\s\S]{0,200}?justify-content: space-between/.test(profile), true)
   check('文字左对齐（不设右对齐）', /\.stat-label \{[^}]*text-align: right/.test(profile), false)
@@ -92,8 +94,7 @@ console.log('=== 个人信息页：2 列 × 3 行统计 ===')
   check('统计总笔数', /COUNT\(\*\) AS c FROM txn WHERE deleted_at IS NULL/.test(profile), true)
   check('统计记账天数', /COUNT\(DISTINCT occurred_day\)/.test(profile), true)
   check('统计标签', /FROM tag WHERE deleted_at IS NULL/.test(profile), true)
-  check('统计一级分类', /FROM category WHERE deleted_at IS NULL AND parent_id IS NULL/.test(profile), true)
-  check('统计二级分类', /FROM category WHERE deleted_at IS NULL AND parent_id IS NOT NULL/.test(profile), true)
+  check('统计分类', /FROM category WHERE deleted_at IS NULL/.test(profile), true)
   check('统计周期', /FROM cycle WHERE deleted_at IS NULL/.test(profile), true)
   check('传入年份范围', /:min-year="minYear"/.test(profile) && /:max-year="maxYear"/.test(profile), true)
   check('监听年份切换', /@year-change="onYearChange"/.test(profile), true)
@@ -107,7 +108,7 @@ console.log('=== 年度热力图：两块 GitHub 网格 ===')
   const heat = read('components/YearHeatmap.vue')
   check('热力图组件存在', /name: 'YearHeatmap'/.test(heat), true)
   check('按半年块渲染', /v-for="block in blocks"/.test(heat), true)
-  check('块标题 1-6 / 7-12', /1-6月/.test(read('utils/heatmap.js')) && /7-12月/.test(read('utils/heatmap.js')), true)
+  check('不显示 1-6月 / 7-12月 标题', /block-label/.test(heat), false)
   check('块内按周列渲染', /v-for="\(week, wi\) in block\.weeks"/.test(heat), true)
   check('周一 / 周三 / 周五 / 周日刻度', /const weekdayLabels = \['一', '', '三', '', '五', '', '日'\]/.test(heat), true)
   check('每格是正方形', /\.heat-cell \{[^}]*aspect-ratio: 1/.test(heat), true)
@@ -155,17 +156,16 @@ console.log('=== 今年 7~12 月：下半年在上、上半年在下 ===')
   const blocks = buildYearHeatBlocks(2026, {}, today)
 
   check('两块', blocks.length, 2)
-  check('上面的块是 7-12', blocks[0].label, '7-12月')
-  check('下面的块是 1-6', blocks[1].label, '1-6月')
+  check('上面的块是 7-12 月', blocks[0].key, 'h2')
+  check('下面的块是 1-6 月', blocks[1].key, 'h1')
   check('每列固定 7 格', blocks.every((b) => b.weeks.every((w) => w.cells.length === 7)), true)
 
   const h2 = blocks[0].weeks.flatMap((w) => w.cells)
   const h1 = blocks[1].weeks.flatMap((w) => w.cells)
 
   check('下半年从 7 月 1 日开始', h2.some((c) => c.key === '2026-07-01' && c.inBlock), true)
-  // 今天之后属于补齐整周的透明格，不再有真实日期 key
-  check('下半年不越过今天', h2.every((c) => !c.inBlock || c.key <= '2026-11-30'), true)
-  check('下半年包含今天', h2.some((c) => c.key === '2026-11-30' && c.inBlock), true)
+  check('下半年画满到 12 月 31 日（未来也显示）', h2.some((c) => c.key === '2026-12-31' && c.inBlock), true)
+  check('未来日期是空白格', h2.find((c) => c.key === '2026-12-31').level, 0)
   check('上半年画到 6 月 30 日', h1.some((c) => c.key === '2026-06-30' && c.inBlock), true)
   check('上半年不会画进 7 月', h1.some((c) => c.inBlock && c.key.startsWith('2026-07')), false)
 
@@ -179,11 +179,12 @@ console.log('=== 今年 1~6 月：只显示上半年 ===')
   const today = new Date(2026, 4, 15) // 2026-05-15
   const blocks = buildYearHeatBlocks(2026, {}, today)
   check('只有一块', blocks.length, 1)
-  check('块标题是 1-6', blocks[0].label, '1-6月')
+  check('块是 1-6 月', blocks[0].key, 'h1')
 
   const cells = blocks[0].weeks.flatMap((w) => w.cells)
-  check('画到今天为止', cells.some((c) => c.key === '2026-05-15' && c.inBlock), true)
-  check('今天之后不画', cells.some((c) => c.key === '2026-05-16' && c.inBlock), false)
+  check('今天之后的日期也显示', cells.some((c) => c.key === '2026-05-16' && c.inBlock), true)
+  check('画满整个上半年', cells.some((c) => c.key === '2026-06-30' && c.inBlock), true)
+  check('没到的日期是空白格', cells.find((c) => c.key === '2026-06-30').level, 0)
 }
 
 console.log('=== 往年：完整两块，按 1-6 / 7-12 排序 ===')
@@ -192,8 +193,8 @@ console.log('=== 往年：完整两块，按 1-6 / 7-12 排序 ===')
   const today = new Date(2026, 10, 30)
   const blocks = buildYearHeatBlocks(2025, {}, today)
   check('两块', blocks.length, 2)
-  check('上块是 1-6', blocks[0].label, '1-6月')
-  check('下块是 7-12', blocks[1].label, '7-12月')
+  check('上块是 1-6 月', blocks[0].key, 'h1')
+  check('下块是 7-12 月', blocks[1].key, 'h2')
 
   const cells = blocks.flatMap((b) => b.weeks.flatMap((w) => w.cells))
   check('2025 覆盖到 12-31', cells.some((c) => c.key === '2025-12-31' && c.inBlock), true)
@@ -251,7 +252,7 @@ console.log('=== 账户 / 标签跳统计：自定义起止日期 ===')
 
 /* ------------------------------------------ 7. 首页概览 */
 
-console.log('=== 首页概览：支出无文字、收入结余右对齐 ===')
+console.log('=== 首页概览：支出无文字、收入结余各占一半 ===')
 
 {
   const home = read('pages/index/index.vue')
@@ -261,7 +262,9 @@ console.log('=== 首页概览：支出无文字、收入结余右对齐 ===')
   check('不再读 todayIncome', /overview\.todayIncome/.test(home), false)
   check('本月支出金额仍在', /ov-top[\s\S]{0,300}?overview\.monthExpense/.test(home), true)
   check('支出不再带文字标签', /ov-top-label/.test(home), false)
-  check('收入 / 结余同一行文字在左金额在右', /\.ov-sub-item \{[^}]*flex-direction: row[\s\S]{0,150}?justify-content: space-between/.test(home), true)
+  check('收入 / 结余在同一行', /\.ov-sub-row \{[^}]*display: flex/.test(home), true)
+  check('两格各占一半', /\.ov-sub-item \{[^}]*flex: 1/.test(home), true)
+  check('每格文字在左金额在右', /\.ov-sub-item \{[^}]*flex-direction: row[\s\S]{0,150}?justify-content: space-between/.test(home), true)
   check('收入仍在', /class="ov-sub-label">收入/.test(home), true)
   check('结余仍在', /class="ov-sub-label">结余/.test(home), true)
 }

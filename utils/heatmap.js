@@ -108,19 +108,15 @@ export function buildYearHeatBlocks(year, dayData, today = new Date()) {
 
   /**
    * 生成半年块（startMonth: 0 = 1~6 月，6 = 7~12 月）
+   *
+   * ★ 半年内一律画满 ★
+   *   用户要求「还没到的日期也显示出来」：
+   *   今年下半年的 11 月、12 月虽然还没到，也照常画成空白格，
+   *   不把网格截断在今天 —— 和 GitHub 的全年贡献图一致。
    */
   const buildHalf = (startMonth) => {
     const start = new Date(y, startMonth, 1)
-    const naturalEnd = new Date(y, startMonth + 6, 0) // 这半年的最后一天
-    /*
-     * 今年还没走完的半年只画到今天；
-     * 已经过去的半年画到自然月末（如 6 月 30 日）。
-     */
-    const end = (y === nowY && today.getTime() < naturalEnd.getTime())
-      ? new Date(nowY, today.getMonth(), today.getDate())
-      : naturalEnd
-
-    if (end.getTime() < start.getTime()) return { weeks: [] }
+    const end = new Date(y, startMonth + 6, 0) // 这半年的最后一天
 
     /* 网格从包含 1 号的周的周一开始 */
     const offset = (start.getDay() + 6) % 7
@@ -174,24 +170,24 @@ export function buildYearHeatBlocks(year, dayData, today = new Date()) {
     return { weeks }
   }
 
-  const makeBlock = (key, label, half) => ({ key, label, weeks: half.weeks })
+  const makeBlock = (key, half) => ({ key, weeks: half.weeks })
 
   if (y === nowY) {
     const currentMonth = today.getMonth() + 1
     if (currentMonth <= 6) {
-      // 上半年还没过完 → 下半年根本不显示
-      return [makeBlock('h1', '1-6月', buildHalf(0))]
+      // 上半年还没过完 → 下半年那块根本不显示
+      return [makeBlock('h1', buildHalf(0))]
     }
     // 当前在下半年 → 7~12 在上、1~6 在下
     return [
-      makeBlock('h2', '7-12月', buildHalf(6)),
-      makeBlock('h1', '1-6月', buildHalf(0))
+      makeBlock('h2', buildHalf(6)),
+      makeBlock('h1', buildHalf(0))
     ]
   }
 
   return [
-    makeBlock('h1', '1-6月', buildHalf(0)),
-    makeBlock('h2', '7-12月', buildHalf(6))
+    makeBlock('h1', buildHalf(0)),
+    makeBlock('h2', buildHalf(6))
   ]
 }
 

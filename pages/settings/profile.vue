@@ -110,8 +110,7 @@ export default {
       accountCount: 0,
       dayCount: 0,
       tagCount: 0,
-      categoryRootCount: 0,
-      categoryChildCount: 0,
+      categoryCount: 0,
       cycleCount: 0
     })
 
@@ -119,33 +118,27 @@ export default {
      * 2 列 × 3 行的统计项
      *
      * ★ 顺序按用户指定 ★
-     *   记账天数、总笔数 / 账户、标签 / 一级/二级分类、周期。
-     * ★ 分类为什么要拆两级 ★
-     *   用户要看「一级/二级分类」的数量，两段数字放在同一格里，
-     *   标签写成「一级/二级分类」，值是「一级数 / 二级数」。
+     *   记账天数、总笔数 / 账户、标签 / 分类、周期。
+     * ★ 分类只显示总数 ★
+     *   一级 / 二级拆开看意义不大，用户要的是「一共有多少分类」。
      */
     const statItems = computed(() => [
       { key: 'day', label: '记账天数', value: stats.value.dayCount },
       { key: 'txn', label: '总笔数', value: stats.value.txnCount },
       { key: 'account', label: '账户', value: stats.value.accountCount },
       { key: 'tag', label: '标签', value: stats.value.tagCount },
-      {
-        key: 'category',
-        label: '一级/二级分类',
-        value: `${stats.value.categoryRootCount} / ${stats.value.categoryChildCount}`
-      },
+      { key: 'category', label: '分类', value: stats.value.categoryCount },
       { key: 'cycle', label: '周期', value: stats.value.cycleCount }
     ])
 
     async function loadStats() {
       try {
-        const [t, a, d, g, cr, cc, cy] = await Promise.all([
+        const [t, a, d, g, c, cy] = await Promise.all([
           queryOne('SELECT COUNT(*) AS c FROM txn WHERE deleted_at IS NULL'),
           queryOne('SELECT COUNT(*) AS c FROM account WHERE deleted_at IS NULL'),
           queryOne('SELECT COUNT(DISTINCT occurred_day) AS c FROM txn WHERE deleted_at IS NULL'),
           queryOne('SELECT COUNT(*) AS c FROM tag WHERE deleted_at IS NULL'),
-          queryOne('SELECT COUNT(*) AS c FROM category WHERE deleted_at IS NULL AND parent_id IS NULL'),
-          queryOne('SELECT COUNT(*) AS c FROM category WHERE deleted_at IS NULL AND parent_id IS NOT NULL'),
+          queryOne('SELECT COUNT(*) AS c FROM category WHERE deleted_at IS NULL'),
           queryOne('SELECT COUNT(*) AS c FROM cycle WHERE deleted_at IS NULL')
         ])
         stats.value = {
@@ -153,8 +146,7 @@ export default {
           accountCount: Number(a ? a.c : 0),
           dayCount: Number(d ? d.c : 0),
           tagCount: Number(g ? g.c : 0),
-          categoryRootCount: Number(cr ? cr.c : 0),
-          categoryChildCount: Number(cc ? cc.c : 0),
+          categoryCount: Number(c ? c.c : 0),
           cycleCount: Number(cy ? cy.c : 0)
         }
       } catch (e) {

@@ -87,22 +87,20 @@
           </view>
 
           <!--
-            下方两行：收入 / 结余
-            ★ 用户要求：文字靠左、金额靠右、同一行 ★
-              两行各自「标签 …… 金额」，金额右边缘对齐，
-              比两列居中更容易比较大小。
+            下方一行：收入 / 结余，各占一半
+            ★ 用户要求：两格同一行、各占一半；每格文字靠左、金额靠右 ★
           -->
-          <view class="ov-sub-list">
+          <view class="ov-sub-row">
             <view class="ov-sub-item">
               <text class="ov-sub-label">收入</text>
-              <MoneyText :cents="overview.monthIncome" type="income" :size="28" :weight="500" />
+              <MoneyText :cents="overview.monthIncome" type="income" :size="26" :weight="500" />
             </view>
             <view class="ov-sub-item">
               <text class="ov-sub-label">结余</text>
               <MoneyText
                 :cents="overview.monthBalance"
                 variant="balance"
-                :size="28"
+                :size="26"
                 :weight="500"
               />
             </view>
@@ -1411,30 +1409,34 @@ export default {
 }
 
 /*
- * 下方两行：收入 / 结余
+ * 下方一行：收入 / 结余，各占一半
  *
- * ★ 用户要求：文字靠左、金额靠右、同一行 ★
- *   每行 justify-content: space-between：
- *   标签贴左边缘，金额贴右边缘，两行金额自然对齐。
+ * ★ 用户要求 ★
+ *   两格在同一行、各占一半；每格内部「文字靠左、金额靠右」。
+ *   flex:1 等分，金额再长也不会把另一格挤掉；
+ *   每格 min-width:0 允许在极端窄屏下收缩。
  */
-.ov-sub-list {
+.ov-sub-row {
   display: flex;
-  flex-direction: column;
+  align-items: center;
+  gap: 24rpx;
   margin-top: 24rpx;
 }
 
 .ov-sub-item {
+  flex: 1;
+  min-width: 0;
   display: flex;
   flex-direction: row;
   align-items: center;
   justify-content: space-between;
-  gap: 16rpx;
-  min-height: 56rpx;
+  gap: 8rpx;
 }
 
 .ov-sub-label {
   font-size: 24rpx;
   color: var(--app-text-2);
+  flex-shrink: 0;
 }
 
 /* 下方预算进度条 */

@@ -28,11 +28,11 @@
         今年 1~6 月只显示 1~6 这块；
         今年 7~12 月把当前半年放上面（7~12 上、1~6 下）；
         往年两块按 1~6 / 7~12 顺序。
+        每块内部一律画满整半年，还没到的日期显示为空白格
+        （用户要求，不把网格截断在今天）。
     -->
     <view class="heat-body">
       <view v-for="block in blocks" :key="block.key" class="heat-block">
-        <text class="block-label">{{ block.label }}</text>
-
         <!-- 月份标签：与下面的周列同宽同间距 -->
         <view class="heat-months">
           <view v-for="(week, i) in block.weeks" :key="'m' + i" class="month-cell">
@@ -205,16 +205,9 @@ export default {
   text-align: center;
 }
 
-/* 两块之间留一点距离，视觉上明确是「上半年 / 下半年」 */
+/* 两块之间留一点距离，不写「1-6月」这种标题（用户要求） */
 .heat-block + .heat-block {
   margin-top: 18rpx;
-}
-
-.block-label {
-  display: block;
-  font-size: 20rpx;
-  color: var(--app-text-3);
-  margin-bottom: 4rpx;
 }
 
 /*
