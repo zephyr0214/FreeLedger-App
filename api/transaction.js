@@ -712,24 +712,6 @@ export async function getYearDailyTotals(yearKey) {
 }
 
 /**
- * 按天聚合任意起止区间的收支合计（统计页「热力图」面板用）。
- *
- * ★ 只统计所选区间 ★
- *   热力图跟着统计页的时间筛选走：选了近一月就只画这 30 天，
- *   选了某个月就只画那个月，不会把区间外的数据混进来。
- *
- * @param {string} startDay YYYY-MM-DD（空 = 不限）
- * @param {string} endDay   YYYY-MM-DD（空 = 不限）
- * @returns {Promise<Object<string,{expense:number, income:number, count:number}>>}
- */
-export async function getDailyTotalsRange(startDay, endDay) {
-  const a = String(startDay || '')
-  const b = String(endDay || '')
-  if (!a || !b) return {}
-  return getDailyTotalsByWhere('occurred_day >= ? AND occurred_day <= ?', [a, b])
-}
-
-/**
  * 「按天聚合」的公共实现：日期键 + 支出 / 收入 / 笔数。
  * 口径与月历一致：exclude_from_stats = 1 的流水不计入。
  */

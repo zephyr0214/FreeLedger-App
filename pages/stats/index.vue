@@ -310,10 +310,10 @@
       </view>
 
       <!--
-        ③a 热力图：只画所选区间
-        ★ 少于 30 天不绘制（用户要求）★
-          一个月都不到的区间，横轴只有几列，深浅几乎看不出趋势；
-          这里直接整块不渲染，而不是画一张缩在角落的小图。
+        ③a 热力图：显示全年（与个人信息页同一套样式）
+        ★ 少于 30 天不显示（用户要求）★
+          统计区间不到一个月时，说明用户在看很短的片段，
+          这时再放一整年的图没有意义，直接整块不渲染。
       -->
       <view
         v-if="panelVisible('heatmap') && heatmapDayCount >= 30"
@@ -322,12 +322,15 @@
       >
         <view class="card-head">
           <text class="card-title">热力图</text>
-          <text class="card-sub">{{ rangeLabel }}</text>
+          <text class="card-sub">全年</text>
         </view>
-        <RangeHeatmap
-          :start-day="range.startDay"
-          :end-day="range.endDay"
-          :day-data="rangeDaily"
+        <YearHeatmap
+          :year="heatYear"
+          :day-data="heatYearData"
+          :min-year="heatMinYear"
+          :max-year="heatMaxYear"
+          embedded
+          @year-change="onHeatYearChange"
         />
       </view>
 
@@ -779,7 +782,7 @@ import { useUiStore } from '@/stores/ui.js'
 import { gotoHomeAndAdd } from '@/utils/tabBar.js'
 import { donutToDataUri } from '@/utils/donut.js'
 import TreemapChart from '@/components/TreemapChart.vue'
-import RangeHeatmap from '@/components/RangeHeatmap.vue'
+import YearHeatmap from '@/components/YearHeatmap.vue'
 import { clientXToChartX } from '@/utils/chart.js'
 import {
   getOverviewRange, getCategoryStatsRange, getSubCategoryStatsRange,
@@ -791,7 +794,7 @@ import {
 } from '@/api/stats.js'
 import { getEngelFoodIds } from '@/api/engel.js'
 import { listCategories } from '@/api/category.js'
-import { getDailyTotalsRange } from '@/api/transaction.js'
+import { getYearDailyTotals, getBookkeepingYearRange } from '@/api/transaction.js'
 import {
   selectionToRange, defaultSelection, selectionLabel,
   customToRange, customRangeLabel, defaultCustomRange, toDayKey,
@@ -820,7 +823,7 @@ import { handleBackPress } from '@/utils/layerStack.js'
  */
 
 export default {
-  components: { AppHeader, MoneyText, TxnIcon, DateFilterBar, HeaderAction, AppTabBar, AppDialog, TxnFilterSheet, UpdateDialog, StatsComparePanel, TreemapChart, RangeHeatmap },
+  components: { AppHeader, MoneyText, TxnIcon, DateFilterBar, HeaderAction, AppTabBar, AppDialog, TxnFilterSheet, UpdateDialog, StatsComparePanel, TreemapChart, YearHeatmap },
   setup() {
     const settingStore = useSettingStore()
     const uiStore = useUiStore()
@@ -894,8 +897,14 @@ export default {
     const dailyTrend = ref([])
     const averages = ref({ avgPerDay: 0, avgPerTxn: 0, count: 0, daysPassed: 0, maxDay: null })
     const topExpenses = ref([])
-    /** 热力图面板：所选区间的按日汇总 */
-    const rangeDaily = ref({})
+    /**
+     * 热力图面板：显示整年数据（和个人信息页一致）
+     * heatYear 默认跟随统计区间结束日所在年份，也可用组件上的箭头切换。
+     */
+    const heatYear = ref(new Date().getFullYear())
+    const heatYearData = ref({})
+    const heatMinYear = ref(new Date().getFullYear())
+    const heatMaxYear = ref(new Date().getFullYear())
 
     /* -------------------------------------------------- 同比 / 恩格尔 */
 
@@ -956,6 +965,51 @@ export default {
     const heatmapDayCount = computed(() =>
       dayCountInclusive(range.value.startDay, range.value.endDay)
     )
+
+    /**
+     * 热力图年份跟随统计区间
+     *
+     * 选了 2025 年 3 月，热力图默认就显示 2025 全年；
+     * 之后用户仍可以用组件上的 ‹ › 切到别的年份（只影响热力图）。
+     * 每次重新加载统计（换区间 / 回到本页）都会同步回来，
+     * 避免「统计看的是今年、热力图还停在去年」的错位。
+     */
+    function syncHeatYearFromRange() {
+      const end = range.value.endDay
+      const y = end ? Number(String(end).slice(0, 4)) : new Date().getFullYear()
+      if (Number.isFinite(y) && y > 0) heatYear.value = y
+      // 年份范围要包含当前选择，否则箭头会错误置灰
+      if (heatYear.value < heatMinYear.value) heatMinYear.value = heatYear.value
+      if (heatYear.value > heatMaxYear.value) heatMaxYear.value = heatYear.value
+    }
+
+    /** 读某一年的按日汇总 */
+    async function loadHeatYear(year) {
+      try {
+        heatYearData.value = await getYearDailyTotals(String(year))
+      } catch (e) {
+        console.warn('[stats] 热力图读取失败', e)
+        heatYearData.value = {}
+      }
+    }
+
+    /** 年份切换边界：最早一笔流水到今年 */
+    async function initHeatRange() {
+      try {
+        const r = await getBookkeepingYearRange()
+        heatMinYear.value = r.minYear
+        heatMaxYear.value = r.maxYear
+      } catch (e) {
+        // 读不到就退化成「只显示当前年份」，箭头自然置灰
+      }
+      syncHeatYearFromRange()
+    }
+
+    /** 热力图上的年份箭头 */
+    function onHeatYearChange(y) {
+      heatYear.value = y
+      loadHeatYear(y)
+    }
 
     /* -------------------------------------------------- 组件管理 */
 
@@ -1403,6 +1457,8 @@ export default {
 
     async function loadAll() {
       const r = range.value
+      // 热力图年份跟着当前区间走（用户手动切过也会在重新加载时同步回来）
+      syncHeatYearFromRange()
       const seq = ++loadSeq
       /*
        * ★ 只查「当前可见」的面板 ★
@@ -1438,7 +1494,7 @@ export default {
           show.trend ? getDailyTrendRange(r) : Promise.resolve(null),
           show.average ? getAveragesRange(r, averageStatType.value) : Promise.resolve(null),
           show.top ? getTopExpensesRange(r, 10) : Promise.resolve(null),
-          show.heatmap ? getDailyTotalsRange(r.startDay, r.endDay) : Promise.resolve(null)
+          show.heatmap ? getYearDailyTotals(String(heatYear.value)) : Promise.resolve(null)
         ])
         if (seq !== loadSeq) return
 
@@ -1458,7 +1514,7 @@ export default {
           clearBarPick()
         }
         if (show.top) topExpenses.value = top
-        if (show.heatmap) rangeDaily.value = heatDaily || {}
+        if (show.heatmap) heatYearData.value = heatDaily || {}
         // 分类名映射由 loadExtras 的恩格尔任务统一刷新，避免重复查分类表
         if (seq !== loadSeq) return
 
@@ -1834,6 +1890,8 @@ export default {
       await loadPanelSettings()
       applyPendingStatsFilter()
       await loadAllCategories()
+      // 热力图年份边界（最早流水年份 ~ 今年），再交给 loadAll 读整年数据
+      await initHeatRange()
       await loadAll()
       dirty = false
       // 日趋势拖动选中要知道柱子区的屏幕位置，
@@ -2233,7 +2291,8 @@ export default {
       categoryStats, categoryAverages,
       dailyTrend, averages, topExpenses, overview,
       primaryColor, pageStyle, rangeLabel, range, trendTitle, trendSubtitle, trendUnit, trendBucket,
-      rangeDaily, heatmapDayCount,
+      heatYear, heatYearData, heatMinYear, heatMaxYear, onHeatYearChange,
+      heatmapDayCount,
       categoryTotal, categoryDonutUri, accountTotal, accountTypeTotal,
       accountViewList, accountViewDonutUri,
       // 图表样式（环形图 / 矩形树图，组件管理里切换）

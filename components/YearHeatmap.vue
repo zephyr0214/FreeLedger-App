@@ -1,8 +1,8 @@
 <template>
-  <view class="heat-card">
+  <view class="heat-card" :class="{ 'is-embedded': embedded }">
     <!-- 标题 + 年份切换（年份范围由调用方按真实记账数据算好） -->
     <view class="heat-head">
-      <text class="heat-title">年度热力图</text>
+      <text v-if="!embedded" class="heat-title">年度热力图</text>
       <view class="year-switch">
         <text
           class="year-arrow"
@@ -101,7 +101,13 @@ export default {
     /** 可切换的最早年份（最早一笔流水的年份） */
     minYear: { type: Number, default: 2020 },
     /** 可切换的最晚年份（今年） */
-    maxYear: { type: Number, default: 2026 }
+    maxYear: { type: Number, default: 2026 },
+    /**
+     * 嵌入模式：放进统计页那种已有卡片里时用。
+     * 去掉自己的卡片底色 / 内边距 / 外边距，并隐藏标题（外层卡片有标题），
+     * 只保留年份切换和热力图本体。
+     */
+    embedded: { type: Boolean, default: false }
   },
   emits: ['year-change'],
   setup(props, { emit }) {
@@ -161,6 +167,20 @@ export default {
   border-radius: 20rpx;
   padding: 24rpx;
   margin-top: 24rpx;
+}
+
+/* 嵌入统计页卡片：外层已有背景 / 内边距，这里全部让出去 */
+.heat-card.is-embedded {
+  background-color: transparent;
+  border-radius: 0;
+  padding: 0;
+  margin-top: 0;
+}
+
+/* 嵌入时没有标题，年份切换靠右 */
+.heat-card.is-embedded .heat-head {
+  justify-content: flex-end;
+  margin-bottom: 14rpx;
 }
 
 .heat-head {
