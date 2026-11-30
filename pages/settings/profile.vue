@@ -45,6 +45,29 @@
         </view>
       </view>
 
+      <!--
+        数据概览 2×2
+        ★ 从「我的」页的数据条和数据管理页顶部的统计栏合并而来 ★
+          原来两处各有一半数字（我的：总笔数/账户/记账天数；
+          数据管理：交易/账户/分类/标签），同一份数据看两遍。
+          统一放到个人信息页，四宫格展示，只留这一个出口。
+      -->
+      <view class="stats-grid">
+        <view v-for="s in statItems" :key="s.key" class="stat-cell">
+          <text class="stat-value">{{ s.value }}</text>
+          <text class="stat-label">{{ s.label }}</text>
+        </view>
+      </view>
+
+      <!-- 年度热力图：按真实记账年份动态给范围，今年只画到今天 -->
+      <YearHeatmap
+        :year="heatYear"
+        :day-data="heatData"
+        :min-year="minYear"
+        :max-year="maxYear"
+        @year-change="onYearChange"
+      />
+
       <view class="bottom-space" />
     </scroll-view>
 
@@ -61,11 +84,14 @@ import { ref, reactive, computed, onMounted } from 'vue'
 import PageNav from '@/components/PageNav.vue'
 import AppDialog from '@/components/AppDialog.vue'
 import UpdateDialog from '@/components/UpdateDialog.vue'
+import YearHeatmap from '@/components/YearHeatmap.vue'
 import { useSettingStore } from '@/stores/setting.js'
 import { alertDialog } from '@/utils/dialog.js'
+import { queryOne } from '@/api/db/index.js'
+import { getYearDailyTotals, getBookkeepingYearRange } from '@/api/transaction.js'
 
 export default {
-  components: { PageNav, AppDialog, UpdateDialog },
+  components: { PageNav, AppDialog, UpdateDialog, YearHeatmap },
   setup() {
     const settingStore = useSettingStore()
 
@@ -77,6 +103,94 @@ export default {
 
     const primaryColor = computed(() => settingStore.primaryColor)
     const pageStyle = computed(() => settingStore.cssVars)
+
+    /* ---------------------------------------------------- 数据概览 */
+
+    const stats = ref({
+      txnCount: 0,
+      accountCount: 0,
+      dayCount: 0,
+      categoryCount: 0,
+      tagCount: 0
+    })
+
+    /**
+     * 四宫格的内容
+     *
+     * ★ 最后一格是「分类 / 标签」两个数 ★
+     *   数据管理页原来的统计栏有 4 项（交易/账户/分类/标签），
+     *   加上「我的」页的记账天数一共 5 个数字；
+     *   2×2 只有 4 格，把同属「基础资料」的分类和标签合成一格，
+     *   既不丢数字，也不用挤成第五格。
+     */
+    const statItems = computed(() => [
+      { key: 'txn', label: '总笔数', value: stats.value.txnCount },
+      { key: 'account', label: '账户', value: stats.value.accountCount },
+      { key: 'day', label: '记账天数', value: stats.value.dayCount },
+      { key: 'cat', label: '分类 / 标签', value: `${stats.value.categoryCount} / ${stats.value.tagCount}` }
+    ])
+
+    async function loadStats() {
+      try {
+        const [t, a, d, c, g] = await Promise.all([
+          queryOne('SELECT COUNT(*) AS c FROM txn WHERE deleted_at IS NULL'),
+          queryOne('SELECT COUNT(*) AS c FROM account WHERE deleted_at IS NULL'),
+          queryOne('SELECT COUNT(DISTINCT occurred_day) AS c FROM txn WHERE deleted_at IS NULL'),
+          queryOne('SELECT COUNT(*) AS c FROM category WHERE deleted_at IS NULL'),
+          queryOne('SELECT COUNT(*) AS c FROM tag WHERE deleted_at IS NULL')
+        ])
+        stats.value = {
+          txnCount: Number(t ? t.c : 0),
+          accountCount: Number(a ? a.c : 0),
+          dayCount: Number(d ? d.c : 0),
+          categoryCount: Number(c ? c.c : 0),
+          tagCount: Number(g ? g.c : 0)
+        }
+      } catch (e) {
+        console.warn('[profile] stats failed', e)
+      }
+    }
+
+    /* ---------------------------------------------------- 年度热力图 */
+
+    const nowYear = new Date().getFullYear()
+    const heatYear = ref(nowYear)
+    const minYear = ref(nowYear)
+    const maxYear = ref(nowYear)
+    const heatData = ref({})
+
+    async function loadHeat(year) {
+      try {
+        heatData.value = await getYearDailyTotals(String(year))
+      } catch (e) {
+        console.warn('[profile] heatmap failed', e)
+        heatData.value = {}
+      }
+    }
+
+    /**
+     * 初始化年份范围
+     *
+     * ★ 动态范围（用户要求）★
+     *   只允许在「最早一笔流水」到「今年」之间切换，
+     *   没有流水的年份不给翻 —— 否则用户会翻到一片空白。
+     */
+    async function initHeatRange() {
+      try {
+        const range = await getBookkeepingYearRange()
+        minYear.value = range.minYear
+        maxYear.value = range.maxYear
+        heatYear.value = range.maxYear
+      } catch (e) {
+        console.warn('[profile] year range failed', e)
+      }
+      await loadHeat(heatYear.value)
+    }
+
+    function onYearChange(y) {
+      heatYear.value = y
+      loadHeat(y)
+    }
 
 
     function pickAvatar() {
@@ -149,11 +263,15 @@ export default {
       form.nickname = s.nickname || ''
       form.signature = s.signature || ''
       form.avatar = s.avatar || ''
+
+      // 统计和热力图互不依赖，并行加载
+      await Promise.all([loadStats(), initHeatRange()])
     })
 
     return {
       form, primaryColor, pageStyle,
-      pickAvatar, onSave, goBack, settingStore
+      pickAvatar, onSave, goBack, settingStore,
+      statItems, heatYear, minYear, maxYear, heatData, onYearChange
     }
   }
 }
@@ -250,6 +368,43 @@ export default {
 .form-placeholder {
   color: var(--app-text-3);
   font-size: 28rpx;
+}
+
+/*
+ * 数据概览 2×2
+ *
+ * ★ 为什么用 calc(50% - 8rpx) ★
+ *   gap 是 16rpx，两列各占一半减去半个 gap 才能正好排满一行；
+ *   写死 50% 会让第二列换行。
+ */
+.stats-grid {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 16rpx;
+  margin-top: 24rpx;
+}
+
+.stat-cell {
+  width: calc(50% - 8rpx);
+  box-sizing: border-box;
+  background-color: var(--app-card);
+  border-radius: 20rpx;
+  padding: 24rpx 28rpx;
+  display: flex;
+  flex-direction: column;
+  gap: 8rpx;
+}
+
+.stat-value {
+  font-size: 40rpx;
+  font-weight: 600;
+  color: var(--app-text);
+  font-variant-numeric: tabular-nums;
+}
+
+.stat-label {
+  font-size: 22rpx;
+  color: var(--app-text-3);
 }
 
 </style>

@@ -1700,6 +1700,17 @@ export default {
           day: Number(payload.selection.day) || 0
         }
       }
+      /*
+       * ★ 账户 / 标签详情带的自定义区间 ★
+       *   用这份数据真实的起止日期，统计范围正好覆盖全部记录。
+       *   放在 selection 之后：自定义区间优先级最高，
+       *   两者同时存在时以自定义为准（有了起止日期就不需要年月日选择）。
+       */
+      if (payload.startDay && payload.endDay) {
+        dateMode.value = 'custom'
+        customStart.value = String(payload.startDay)
+        customEnd.value = String(payload.endDay)
+      }
       pendingApplied = true
       return true
     }

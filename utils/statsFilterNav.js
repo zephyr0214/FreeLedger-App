@@ -19,10 +19,19 @@ const TTL_MS = 30 * 1000
  * 跳转到统计页，并携带筛选条件（对象形状与 TxnFilterSheet 的 filter 一致）
  *
  * @param {object} filter 账户 / 标签等筛选条件
- * @param {{dateMode?:'period'|'custom', selection?:{year:number,month:number,day:number}}} [opt]
+ * @param {{
+ *   dateMode?:'period'|'custom',
+ *   selection?:{year:number,month:number,day:number},
+ *   startDay?:string,
+ *   endDay?:string
+ * }} [opt]
  *   opt.selection 用来指定进入统计页后的时间选择；
  *   标签详情要求默认「全部年 / 全部月 / 全部日」，就是传
  *   { dateMode: 'period', selection: { year: 0, month: 0, day: 0 } }。
+ *
+ *   opt.startDay / opt.endDay（YYYY-MM-DD）是「自定义区间」：
+ *   账户 / 标签详情跳统计时，用这笔数据真实的起止日期，
+ *   统计范围正好覆盖全部记录，不会把更早的记录截掉。
  */
 export function openStatsWithFilter(filter, opt = {}) {
   const payload = {
@@ -38,6 +47,16 @@ export function openStatsWithFilter(filter, opt = {}) {
       month: Number(opt.selection.month) || 0,
       day: Number(opt.selection.day) || 0
     }
+  }
+  /*
+   * ★ 自定义区间只接受完整的 YYYY-MM-DD ★
+   *   统计页的 DateFilterBar 按这个格式切区间、算分桶；
+   *   残缺日期会让它算出一个空区间，用户看到「没有数据」还以为账丢了。
+   */
+  const isDay = (s) => /^\d{4}-\d{2}-\d{2}$/.test(String(s || ''))
+  if (opt && isDay(opt.startDay) && isDay(opt.endDay)) {
+    payload.startDay = String(opt.startDay)
+    payload.endDay = String(opt.endDay)
   }
   try {
     uni.setStorageSync(KEY, JSON.stringify(payload))

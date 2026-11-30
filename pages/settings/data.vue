@@ -8,28 +8,11 @@
       :scroll-into-view="scrollTarget"
       :scroll-with-animation="true"
     >
-      <!-- 数据概况 -->
-      <view class="stat-card">
-        <view class="stat-item">
-          <text class="stat-num">{{ counts.transactions }}</text>
-          <text class="stat-label">交易</text>
-        </view>
-        <view class="stat-divider" />
-        <view class="stat-item">
-          <text class="stat-num">{{ counts.accounts }}</text>
-          <text class="stat-label">账户</text>
-        </view>
-        <view class="stat-divider" />
-        <view class="stat-item">
-          <text class="stat-num">{{ counts.categories }}</text>
-          <text class="stat-label">分类</text>
-        </view>
-        <view class="stat-divider" />
-        <view class="stat-item">
-          <text class="stat-num">{{ counts.tags }}</text>
-          <text class="stat-label">标签</text>
-        </view>
-      </view>
+      <!--
+        ★ 顶部统计栏已删除（用户要求）★
+          交易 / 账户 / 分类 / 标签的计数统一挪到「个人信息」页的
+          2×2 概览里；本页一进来就是「导出」，不再重复展示同一组数字。
+      -->
 
       <!-- 导出 -->
       <view id="section-export" class="section">
@@ -181,7 +164,6 @@ import UpdateDialog from '@/components/UpdateDialog.vue'
 import { useSettingStore } from '@/stores/setting.js'
 import { useAccountStore } from '@/stores/account.js'
 import { useTransactionStore } from '@/stores/transaction.js'
-import { queryOne } from '@/api/db/index.js'
 import {
   autoBackup, restoreBackup,
   exportToFile, deleteExportFile, shareExportFile,
@@ -202,7 +184,6 @@ export default {
     const accountStore = useAccountStore()
     const txnStore = useTransactionStore()
 
-    const counts = ref({ transactions: 0, accounts: 0, categories: 0, tags: 0 })
     const autoBackupEnabled = ref(true)
     /** 数据管理：备份 + 导出合并列表，每个 { path, name, time, kind } */
     const dataFiles = ref([])
@@ -224,7 +205,7 @@ export default {
      * 滚到指定区块。
      *
      * ★ 时序坑 ★
-     *   内容是异步加载的（onMounted 里 await loadCounts），
+     *   内容是异步加载的（onMounted 里 await loadDataManager），
      *   刚进页面时区块可能还没渲染出来，
      *   这时设 scroll-into-view 是无效的（元素还不存在）。
      *   所以要等 nextTick 再设，并留一个短延时兜底。
@@ -260,21 +241,6 @@ export default {
 
 
     const autoBackupOn = computed(() => autoBackupEnabled.value)
-
-    async function loadCounts() {
-      const [t, a, c, g] = await Promise.all([
-        queryOne('SELECT COUNT(*) AS c FROM txn WHERE deleted_at IS NULL'),
-        queryOne('SELECT COUNT(*) AS c FROM account WHERE deleted_at IS NULL'),
-        queryOne('SELECT COUNT(*) AS c FROM category WHERE deleted_at IS NULL'),
-        queryOne('SELECT COUNT(*) AS c FROM tag WHERE deleted_at IS NULL')
-      ])
-      counts.value = {
-        transactions: Number(t ? t.c : 0),
-        accounts: Number(a ? a.c : 0),
-        categories: Number(c ? c.c : 0),
-        tags: Number(g ? g.c : 0)
-      }
-    }
 
     /* ------------------------------------------------------ 导出 */
 
@@ -394,7 +360,6 @@ export default {
         await settingStore.load()
         await accountStore.refresh()
         await txnStore.loadHome(true)
-        await loadCounts()
         await loadDataManager()
 
         await alertDialog({
@@ -519,7 +484,6 @@ export default {
          *   某些机型上库内部的浮层队列会访问已销毁代理而报错。
          *   交给 reLaunch 重建页面，旧列表随页面一起销毁，避开这个时序。
          */
-        await loadCounts()
         uni.hideLoading()
         await alertDialog({
           title: '已清空',
@@ -562,7 +526,6 @@ export default {
       if (!settingStore.loaded) await settingStore.load()
       const settings = await getAllSettings()
       autoBackupEnabled.value = settings.autoBackup !== false
-      await loadCounts()
       // ★ 一进页面就扫一次，让「历史数据管理」的数量立即正确，
       //   不用等点进去才加载（之前就是只在点开时加载，首次显示 0）★
       await loadDataManager()
@@ -601,7 +564,7 @@ export default {
     onBackPress(() => handleBackPress())
 
     return {
-      counts, autoBackupOn,
+      autoBackupOn,
       dataFiles, showDataManager,
       primaryColor, pageStyle, scrollTarget,
       onExport,
@@ -619,40 +582,7 @@ export default {
   padding: 0 32rpx;
 }
 
-/* 统计卡 */
-.stat-card {
-  display: flex;
-  align-items: center;
-  background-color: var(--app-card);
-  border-radius: 20rpx;
-  padding: 32rpx 0;
-  margin-top: 16rpx;
-}
-
-.stat-item {
-  flex: 1;
-  display: flex;
-  flex-direction: column;
-  align-items: center;
-  gap: 6rpx;
-}
-
-.stat-num {
-  font-size: 38rpx;
-  font-weight: 600;
-  color: var(--app-text);
-}
-
-.stat-label {
-  font-size: 22rpx;
-  color: var(--app-text-3);
-}
-
-.stat-divider {
-  width: 1rpx;
-  height: 44rpx;
-  background-color: var(--app-line);
-}
+/* 统计卡已随顶部统计栏一起删除（统计数字统一在个人信息页） */
 
 /* 区块 */
 .section {

@@ -691,6 +691,100 @@ export async function getAllDailyTotals() {
   return map
 }
 
+/**
+ * 按天聚合**某一年**的收支合计（个人信息页年度热力图用）。
+ *
+ * ★ 为什么按 year_key 过滤而不是 LIKE '2026-%' ★
+ *   year_key 是建库时就冗余好的索引列（AGENTS.md 的日期约定），
+ *   用等值比较能走索引；LIKE 前缀匹配在部分老内核上会退化成全表扫。
+ *
+ * ★ 统计口径与月历一致 ★
+ *   exclude_from_stats = 1 的流水不计入（借入借出、待报销等），
+ *   转账既不是支出也不是收入，但 count 照常计。
+ *
+ * @param {string|number} yearKey 例 '2026'
+ * @returns {Promise<Object<string, {expense:number, income:number, count:number}>>}
+ */
+export async function getYearDailyTotals(yearKey) {
+  const y = String(yearKey || '')
+  if (!y) return {}
+  const rows = await query(
+    `SELECT occurred_day,
+            COALESCE(SUM(CASE WHEN type='expense' THEN amount_cents ELSE 0 END),0) AS exp,
+            COALESCE(SUM(CASE WHEN type='income'  THEN amount_cents ELSE 0 END),0) AS inc,
+            COUNT(*) AS cnt
+     FROM txn
+     WHERE year_key = ? AND deleted_at IS NULL
+       AND COALESCE(exclude_from_stats, 0) = 0
+     GROUP BY occurred_day
+     ORDER BY occurred_day ASC`,
+    [y]
+  )
+  const map = {}
+  for (const r of rows) {
+    map[r.occurred_day] = {
+      expense: Number(r.exp) || 0,
+      income: Number(r.inc) || 0,
+      count: Number(r.cnt) || 0
+    }
+  }
+  return map
+}
+
+/**
+ * 记账覆盖的年份范围（个人信息页年度热力图的年份切换边界）。
+ *
+ * ★ 动态范围 ★
+ *   起点 = 最早一笔流水的年份，终点 = 今年。
+ *   用户 2023 年开始记账，年份切换就只在 2023~2026 之间，
+ *   不会让用户翻到一堆空白年份。
+ *   没有任何流水时，起止都返回今年（只有一个年份可看）。
+ *
+ * @returns {Promise<{minYear:number, maxYear:number}>}
+ */
+export async function getBookkeepingYearRange() {
+  const nowYear = new Date().getFullYear()
+  const row = await queryOne(
+    'SELECT MIN(occurred_day) AS min_day FROM txn WHERE deleted_at IS NULL'
+  )
+  const minDay = row && row.min_day ? String(row.min_day) : ''
+  const firstYear = /^\d{4}/.test(minDay) ? Number(minDay.slice(0, 4)) : nowYear
+  return {
+    minYear: Math.min(firstYear, nowYear),
+    maxYear: nowYear
+  }
+}
+
+/**
+ * 某个账户的流水日期范围（账户详情 → 统计页用自定义区间）
+ *
+ * ★ 口径与账户详情列表一致 ★
+ *   账户是转出方（account_id）或转入方（to_account_id）都算；
+ *   结算差额在列表里是隐藏的，这里也排除（notSettlementAdjustmentSql），
+ *   否则从账户详情跳统计时会多出一段只属于隐藏行的日期。
+ *
+ * @param {string} accountId
+ * @returns {Promise<{count:number, firstDay:string, lastDay:string}>}
+ */
+export async function getAccountTxnRange(accountId) {
+  if (!accountId) return { count: 0, firstDay: '', lastDay: '' }
+  const row = await queryOne(
+    `SELECT COUNT(*) AS count,
+            MIN(t.occurred_day) AS first_day,
+            MAX(t.occurred_day) AS last_day
+       FROM txn t
+      WHERE t.deleted_at IS NULL
+        AND (t.account_id = ? OR t.to_account_id = ?)
+        AND ${notSettlementAdjustmentSql('t')}`,
+    [accountId, accountId]
+  )
+  return {
+    count: row ? Number(row.count) || 0 : 0,
+    firstDay: row && row.first_day ? String(row.first_day) : '',
+    lastDay: row && row.last_day ? String(row.last_day) : ''
+  }
+}
+
 /* ------------------------------------------------------------------ 写入 */
 
 /**

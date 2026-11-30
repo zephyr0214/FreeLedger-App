@@ -194,15 +194,30 @@ export default {
       uni.navigateTo({ url: `/pages/txn/list?tagId=${tagId.value}` })
     }
 
-    /** 跳统计页并只看这个标签；时间默认全部年 / 全部月 / 全部日 */
+    /**
+     * 跳统计页并只看这个标签
+     *
+     * ★ 用自定义区间而不是「全部年 / 全部月 / 全部日」★
+     *   标签详情已经算出了最早 / 最晚一笔的日期，
+     *   直接把这两个日期作为起止传过去：
+     *   统计范围正好覆盖全部关联流水，也避免用户再去日期筛选里翻。
+     */
     function goStats() {
-      openStatsWithFilter(
-        { tagIds: [tagId.value] },
-        {
-          dateMode: 'period',
-          selection: { year: 0, month: 0, day: 0 }
-        }
-      )
+      const r = tagRange.value || {}
+      if (r.firstDay && r.lastDay) {
+        openStatsWithFilter(
+          { tagIds: [tagId.value] },
+          { dateMode: 'custom', startDay: r.firstDay, endDay: r.lastDay }
+        )
+      } else {
+        openStatsWithFilter(
+          { tagIds: [tagId.value] },
+          {
+            dateMode: 'period',
+            selection: { year: 0, month: 0, day: 0 }
+          }
+        )
+      }
     }
 
     function goBack() {

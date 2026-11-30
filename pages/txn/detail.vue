@@ -52,6 +52,19 @@
           <text class="row-value">{{ txn.to_account_name || '无账户' }}</text>
         </view>
 
+        <!--
+          账户余额（v26 快照）
+          ★ 普通流水显示这一笔之后的账户余额 ★
+          ★ 转账显示「转出后 → 转入后」 ★
+            详情页是用户专门点进来看这一笔的，两端都要看得见；
+            账户详情里才按「当前账户视角」只显示自己那一端。
+          老数据没有快照（null）时整行隐藏，不显示「--」。
+        -->
+        <view v-if="balanceLabel" class="row">
+          <text class="row-label">账户余额</text>
+          <text class="row-value">{{ balanceLabel }}</text>
+        </view>
+
         <view v-if="txn.type !== 'transfer'" class="row">
           <text class="row-label">分类</text>
           <text class="row-value">{{ categoryLabel }}</text>
@@ -159,6 +172,7 @@ import { getTransaction, deleteTransaction, getTxnTags, setExcludeFromBudget } f
 import { isSystemPresetName } from '@/api/category.js'
 import { setTxnPendingReimburse } from '@/api/reimburse.js'
 import { formatDayHeader, formatTime } from '@/utils/date.js'
+import { formatTxnBalance } from '@/utils/money.js'
 import DetailSummaryIcon from '@/components/DetailSummaryIcon.vue'
 import { buildTxnBadges } from '@/utils/txnBadges.js'
 import { confirmDialog, alertDialog } from '@/utils/dialog.js'
@@ -219,6 +233,16 @@ export default {
       const day = formatDayHeader(t.occurred_day)
       const time = formatTime(t.occurred_at)
       return time ? `${day} ${time}` : day
+    })
+
+    /**
+     * 账户余额（v26 快照）
+     * 转账两端用「→」连接；普通流水只有一个数。
+     * 老数据没有快照时返回空串，模板 v-if 把整行藏掉。
+     */
+    const balanceLabel = computed(() => {
+      if (!txn.value) return ''
+      return formatTxnBalance(txn.value)
     })
 
     /** 这笔是否不计入预算 */
@@ -380,7 +404,7 @@ export default {
     return {
       settingStore, statusBarHeight, txn, tags, badges, showPanel, loadingText,
       primaryColor, pageStyle, typeLabel,
-      categoryLabel, datetimeLabel, excludeFromBudget,
+      categoryLabel, datetimeLabel, excludeFromBudget, balanceLabel,
       onEdit, onSaved, onDelete, goBack,
       reimburseStatus, reimburseDisabled, onFlagsUpdate
     }

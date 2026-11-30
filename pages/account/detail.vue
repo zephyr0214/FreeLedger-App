@@ -165,7 +165,7 @@ import AppDialog from '@/components/AppDialog.vue'
 import UpdateDialog from '@/components/UpdateDialog.vue'
 import { useSettingStore } from '@/stores/setting.js'
 import { useAccountStore } from '@/stores/account.js'
-import { listTransactions, sumTransactions, countTransactions } from '@/api/transaction.js'
+import { listTransactions, sumTransactions, countTransactions, getAccountTxnRange } from '@/api/transaction.js'
 import { toMonthKey } from '@/utils/date.js'
 import { openStatsWithFilter } from '@/utils/statsFilterNav.js'
 import { backAfterAccountDelete } from '@/utils/navBack.js'
@@ -182,6 +182,8 @@ export default {
     const txnList = ref([])
     /** 本账户全部流水笔数（列表口径，含借入借出；用于底部「查看全部」） */
     const totalCount = ref(0)
+    /** 本账户流水的真实起止日期：跳统计页时作为自定义区间 */
+    const txnRange = ref({ firstDay: '', lastDay: '' })
     const monthStats = ref({ expense: 0, income: 0 })
     const loading = ref(false)
 
@@ -218,14 +220,16 @@ export default {
       try {
         // 只取最近 50 条：RecentTxnList 按日期分组后也是显示这 50 条；
         // 另查一次总笔数，供列表底部判断「是否还有没显示完的流水」
-        const [list, sum, total] = await Promise.all([
+        const [list, sum, total, range] = await Promise.all([
           listTransactions({ accountId: accountId.value, limit: 50 }),
           sumTransactions({ accountId: accountId.value, monthKey: toMonthKey(), hideAdjustments: true }),
-          countTransactions({ accountId: accountId.value })
+          countTransactions({ accountId: accountId.value }),
+          getAccountTxnRange(accountId.value)
         ])
         txnList.value = list
         monthStats.value = { expense: sum.expense, income: sum.income }
         totalCount.value = total
+        txnRange.value = { firstDay: range.firstDay, lastDay: range.lastDay }
       } finally {
         loading.value = false
       }
@@ -235,9 +239,24 @@ export default {
       uni.navigateTo({ url: `/pages/account/edit?id=${accountId.value}` })
     }
 
-    /** 跳统计页并只看这个账户 */
+    /**
+     * 跳统计页并只看这个账户
+     *
+     * ★ 用自定义区间而不是「本月」★
+     *   账户详情是「这个账户有史以来的全部流水」，
+     *   跳到统计却只统计本月会让人以为更早的钱没算进去。
+     *   区间取本账户第一笔到最后一笔的真实日期。
+     */
     function goStats() {
-      openStatsWithFilter({ accountId: accountId.value })
+      const r = txnRange.value || {}
+      if (r.firstDay && r.lastDay) {
+        openStatsWithFilter(
+          { accountId: accountId.value },
+          { dateMode: 'custom', startDay: r.firstDay, endDay: r.lastDay }
+        )
+      } else {
+        openStatsWithFilter({ accountId: accountId.value })
+      }
     }
 
     /* ------------------------------------------------------ 余额弹层 */

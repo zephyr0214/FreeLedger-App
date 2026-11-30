@@ -31,23 +31,13 @@
         <text class="profile-arrow">›</text>
       </view>
 
-      <!-- 数据概览 -->
-      <view class="data-row">
-        <view class="data-item">
-          <text class="data-num">{{ stats.txnCount }}</text>
-          <text class="data-label">总笔数</text>
-        </view>
-        <view class="data-divider" />
-        <view class="data-item">
-          <text class="data-num">{{ stats.accountCount }}</text>
-          <text class="data-label">账户</text>
-        </view>
-        <view class="data-divider" />
-        <view class="data-item">
-          <text class="data-num">{{ stats.dayCount }}</text>
-          <text class="data-label">记账天数</text>
-        </view>
-      </view>
+      <!--
+        ★ 数据概览已移走（用户要求）★
+          总笔数 / 账户 / 记账天数原来在这张个人信息卡下面，
+          数据管理页顶部还有一条交易 / 账户 / 分类 / 标签的统计栏 ——
+          同一份数据两处维护、两处看。现在统一整合进「个人信息」页，
+          用 2×2 四宫格展示，本页只保留入口。
+      -->
 
       <!--
         配置条目分三部分
@@ -155,7 +145,6 @@ import AppTabBar from '@/components/AppTabBar.vue'
 import { useSettingStore } from '@/stores/setting.js'
 import { useAccountStore } from '@/stores/account.js'
 import { useUiStore } from '@/stores/ui.js'
-import { queryOne } from '@/api/db/index.js'
 import { daysSinceLastBackup } from '@/api/backup.js'
 import { gotoHomeAndAdd } from '@/utils/tabBar.js'
 import { APP_VERSION } from '@/utils/version.js'
@@ -170,7 +159,6 @@ export default {
     const accountStore = useAccountStore()
     const uiStore = useUiStore()
 
-    const stats = ref({ txnCount: 0, accountCount: 0, dayCount: 0 })
     const backupHint = ref('')
 
     const primaryColor = computed(() => settingStore.primaryColor)
@@ -295,24 +283,21 @@ export default {
       return `短按${nameOf(settingStore.quickAddTapAction)} / 长按${nameOf(settingStore.quickAddHoldAction)}`
     })
 
-    async function loadStats() {
+    /**
+     * 只加载「最近备份」提示
+     *
+     * ★ 统计数字已移到个人信息页 ★
+     *   总笔数 / 账户 / 记账天数不再在本页查询，
+     *   这里只剩数据与备份列表要用的备份时间。
+     */
+    async function loadBackupHint() {
       try {
-        const txnRow = await queryOne('SELECT COUNT(*) AS c FROM txn WHERE deleted_at IS NULL')
-        const dayRow = await queryOne(
-          'SELECT COUNT(DISTINCT occurred_day) AS c FROM txn WHERE deleted_at IS NULL'
-        )
-        stats.value = {
-          txnCount: Number(txnRow ? txnRow.c : 0),
-          accountCount: accountStore.list.length,
-          dayCount: Number(dayRow ? dayRow.c : 0)
-        }
-
         const days = await daysSinceLastBackup()
         if (days === Infinity) backupHint.value = '尚未备份'
         else if (days === 0) backupHint.value = '今天已备份'
         else backupHint.value = `${days} 天前备份`
       } catch (e) {
-        console.warn('[mine] stats failed', e)
+        console.warn('[mine] backup hint failed', e)
       }
     }
 
@@ -351,7 +336,7 @@ export default {
     /*
      * ★ 刷新闸门 ★
      *   setting 每次都要重读（AI Key / 主题可能刚改过），
-     *   但账户列表和流水统计只在数据真的变了时才查。
+     *   但「最近备份」提示只在数据真的变了时才重查。
      */
     let firstShow = true
     let dirty = false
@@ -359,7 +344,7 @@ export default {
     onMounted(async () => {
       if (!settingStore.loaded) await settingStore.load()
       await accountStore.load()
-      await loadStats()
+      await loadBackupHint()
     })
 
     function markDirty() {
@@ -401,7 +386,7 @@ export default {
           firstShow = false
         } else if (dirty) {
           await accountStore.load(true)
-          await loadStats()
+          await loadBackupHint()
           dirty = false
         }
       }
@@ -412,7 +397,7 @@ export default {
     })
 
     return {
-      settingStore, accountStore, stats, backupHint,
+      settingStore, accountStore, backupHint,
       // 版本号从 utils/version.js 取，和「关于」页共用同一个来源
       APP_VERSION,
       primaryColor, pageStyle, menuGroups, featureItems,
@@ -496,41 +481,6 @@ export default {
 .profile-arrow {
   font-size: 36rpx;
   color: var(--app-text-3);
-}
-
-/* 数据概览 */
-.data-row {
-  display: flex;
-  align-items: center;
-  background-color: var(--app-card);
-  border-radius: 20rpx;
-  padding: 28rpx 0;
-  margin-top: 20rpx;
-}
-
-.data-item {
-  flex: 1;
-  display: flex;
-  flex-direction: column;
-  align-items: center;
-  gap: 6rpx;
-}
-
-.data-num {
-  font-size: 40rpx;
-  font-weight: 600;
-  color: var(--app-text);
-}
-
-.data-label {
-  font-size: 22rpx;
-  color: var(--app-text-3);
-}
-
-.data-divider {
-  width: 1rpx;
-  height: 48rpx;
-  background-color: var(--app-line);
 }
 
 /* 菜单 */
