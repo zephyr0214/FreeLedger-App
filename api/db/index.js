@@ -2502,19 +2502,25 @@ async function migrateCycleExtraRules() {
  * ★ 必须用底层 call()（openDb 内死锁，见 v16/v25 注释）★
  */
 async function migrateTxnBalanceAfter() {
-  try {
-    await call('executeSql', {
-      name: DB_NAME,
-      sql: 'ALTER TABLE txn ADD COLUMN balance_after_cents INTEGER'
-    })
-    console.log('[db] migration v26: balance_after_cents 已添加')
-  } catch (e) {
-    const msg = e && e.message ? e.message : ''
-    if (/duplicate|already exists/i.test(msg)) {
-      console.log('[db] migration v26: balance_after_cents 已存在，跳过加列')
-    } else {
-      console.warn('[db] migration v26 加列失败:', msg)
-      return
+  const columns = [
+    'balance_after_cents',
+    'to_balance_after_cents'
+  ]
+  for (const col of columns) {
+    try {
+      await call('executeSql', {
+        name: DB_NAME,
+        sql: `ALTER TABLE txn ADD COLUMN ${col} INTEGER`
+      })
+      console.log(`[db] migration v26: ${col} 已添加`)
+    } catch (e) {
+      const msg = e && e.message ? e.message : ''
+      if (/duplicate|already exists/i.test(msg)) {
+        console.log(`[db] migration v26: ${col} 已存在，跳过加列`)
+      } else {
+        console.warn(`[db] migration v26 加列失败 (${col}):`, msg)
+        return
+      }
     }
   }
 
@@ -2562,86 +2568,150 @@ async function migrateTxnBalanceAfter() {
       continue
     }
 
-    /* 逐笔累计，最后批量写回（每批 200 条，避免一次拼太长的 SQL） */
+    /*
+     * 逐笔累计，最后批量写回（每批 200 条，避免一次拼太长的 SQL）。
+     *
+     * ★ 两个批次必须分开 ★
+     *   同一笔转账在当前账户里可能出现在两个视角：
+     *     转出方（account_id）→ 写 balance_after_cents
+     *     转入方（to_account_id）→ 写 to_balance_after_cents
+     *   如果混用一个 batch，CASE 语句只能带一个列名，
+     *   另一视角的行要么漏写、要么被写到错误的列。
+     *   所以按列各攒一个 batch，各自到 200 条就 flush。
+     */
     let running = initial
-    let batch = []
-    const flush = async () => {
-      if (batch.length === 0) return
-      const when = batch.map(() => 'WHEN ? THEN ?').join(' ')
-      const ids = batch.map((b) => b.id)
+    let batchOut = []
+    let batchIn = []
+
+    /**
+     * 批量写回某一列。
+     * CASE id WHEN ... THEN ... 用参数绑定，避免拼接余额数字。
+     */
+    const flush = async (column, items) => {
+      if (items.length === 0) return
+      const when = items.map(() => 'WHEN ? THEN ?').join(' ')
+      const ids = items.map((b) => b.id)
       const params = []
-      batch.forEach((b) => {
+      items.forEach((b) => {
         params.push(b.id, b.value)
       })
       try {
         await call('executeSql', {
           name: DB_NAME,
           sql: bindParams(
-            `UPDATE txn SET balance_after_cents = CASE id ${when} END
+            `UPDATE txn SET ${column} = CASE id ${when} END
              WHERE id IN (${ids.map(() => '?').join(',')})`,
             [...params, ...ids]
           )
         })
       } catch (e) {
-        console.warn('[db] migration v26 写回失败:', e && e.message)
+        console.warn(`[db] migration v26 写回失败 (${column}):`, e && e.message)
       }
-      batch = []
     }
 
     for (const r of rows) {
       const amt = Math.abs(Number(r.amount_cents)) || 0
       if (r.account_id === acc.id) {
+        /* 转出方视角：支出 / 转账减少，收入增加 */
         if (r.type === 'expense' || r.type === 'transfer') running -= amt
         else if (r.type === 'income') running += amt
-      } else if (r.to_account_id === acc.id) {
+        batchOut.push({ id: r.id, value: running })
+        if (batchOut.length >= 200) {
+          await flush('balance_after_cents', batchOut)
+          batchOut = []
+        }
+      } else if (r.to_account_id === acc.id && r.type === 'transfer') {
+        /* 转入方视角：只写 to_balance_after_cents，不碰 balance_after_cents */
         running += amt
-      }
-      /*
-       * ★ 只写「本账户是转出方」的行 ★
-       *   一笔转账同时出现在转出方和转入方的累计里；
-       *   如果两边都写 balance_after_cents，后跑的转入方会覆盖先写的转出方，
-       *   流水行显示的余额就变成「对方账户的余额」。
-       *   行上展示的余额按 account_id（转出方）口径，只由那一侧写入。
-       */
-      if (r.account_id === acc.id) {
-        batch.push({ id: r.id, value: running })
-        if (batch.length >= 200) await flush()
+        batchIn.push({ id: r.id, value: running })
+        if (batchIn.length >= 200) {
+          await flush('to_balance_after_cents', batchIn)
+          batchIn = []
+        }
       }
     }
-    await flush()
+
+    await flush('balance_after_cents', batchOut)
+    await flush('to_balance_after_cents', batchIn)
   }
 
   console.log(`[db] migration v26: 已回填 ${accounts.length} 个账户的流水余额`)
 }
 
+/**
+ * 确保 txn 的两列余额快照都在（v26）。
+ *
+ * ★ 为什么版本号已经是最新还要检查 ★
+ *   v26 在开发期间先加了 balance_after_cents，随后同一版又补了
+ *   to_balance_after_cents。真机上已经跑过前一版 v26 的库，
+ *   user_version 是 26，迁移不会再触发，第二列永远不存在，
+ *   记账时写入快照就会报：
+ *     no such column: to_balance_after_cents
+ *   （用户真机日志里实际出现过）。
+ *
+ * ★ 这里只补「版本号已是最新、但列不齐」的库 ★
+ *   如果还停在老版本（迁移没跑完），要先按顺序跑迁移，
+ *   不能跳过失败的迁移直接改后一版的结构（见 migrate() 的注释）。
+ *   结构完整的库每次开库只多一条 PRAGMA 查询，开销可以忽略。
+ */
+async function ensureTxnBalanceColumns() {
+  try {
+    const rows = await call('selectSql', {
+      name: DB_NAME,
+      sql: 'PRAGMA table_info(txn)'
+    })
+    const cols = (Array.isArray(rows) ? rows : []).map((r) => r.name)
+    if (cols.includes('balance_after_cents') && cols.includes('to_balance_after_cents')) {
+      return
+    }
+    console.log('[db] v26 余额快照列不齐，重新补齐并回填')
+    /* 迁移本身幂等：已存在的列会被跳过，随后按账户重算两列 */
+    await migrateTxnBalanceAfter()
+  } catch (e) {
+    // 自检失败不能挡住开库；最坏情况只是少一行小灰字余额
+    console.warn('[db] 余额快照列自检失败:', e && e.message)
+  }
+}
+
 async function migrate() {
   const current = await readUserVersion()
-  if (current >= SCHEMA_VERSION) return
-
-  for (const m of MIGRATIONS) {
-    if (m.version <= current) continue
-    console.log(`[db] migrating -> v${m.version}`)
-    try {
-      await m.up()
-    } catch (e) {
-      /*
-       * ★ 迁移失败不能挡住数据库打开，但也不能推进版本 ★
-       *   失败时只记录日志并 break，openDb() 照常返回；
-       *   旧实现无论成功失败都 writeUserVersion(m.version)：
-       *   一次半途失败的迁移会被记成「已完成」——
-       *   表建了一半、列加了一半，代码却按最新结构去查；
-       *   下次启动 current >= SCHEMA_VERSION，直接不再重试。
-       *   现在失败只记录日志并 break：版本停在上一版，
-       *   下次启动仍会重跑这一条（迁移本身要求幂等）。
-       *
-       * ★ 不继续跑后面的迁移 ★
-       *   后续迁移默认依赖前一版的结构；跳过去跑只会在更深的地方炸。
-       */
-      console.error(`[db] migration v${m.version} failed:`, e && e.message)
-      break
+  if (current < SCHEMA_VERSION) {
+    for (const m of MIGRATIONS) {
+      if (m.version <= current) continue
+      console.log(`[db] migrating -> v${m.version}`)
+      try {
+        await m.up()
+      } catch (e) {
+        /*
+         * ★ 迁移失败不能挡住数据库打开，但也不能推进版本 ★
+         *   失败时只记录日志并 break，openDb() 照常返回；
+         *   旧实现无论成功失败都 writeUserVersion(m.version)：
+         *   一次半途失败的迁移会被记成「已完成」——
+         *   表建了一半、列加了一半，代码却按最新结构去查；
+         *   下次启动 current >= SCHEMA_VERSION，直接不再重试。
+         *   现在失败只记录日志并 break：版本停在上一版，
+         *   下次启动仍会重跑这一条（迁移本身要求幂等）。
+         *
+         * ★ 不继续跑后面的迁移 ★
+         *   后续迁移默认依赖前一版的结构；跳过去跑只会在更深的地方炸。
+         */
+        console.error(`[db] migration v${m.version} failed:`, e && e.message)
+        break
+      }
+      await writeUserVersion(m.version)
     }
-    await writeUserVersion(m.version)
+
+    /*
+     * ★ 迁移失败时不做结构自检 ★
+     *   版本没推进，说明还有迁移没跑完；
+     *   这时直接补 v26 的列等于跳过失败的那条去改后面结构。
+     *   只有确认版本已经到最新，才检查两列是否真的齐。
+     */
+    const after = await readUserVersion()
+    if (after < SCHEMA_VERSION) return
   }
+
+  await ensureTxnBalanceColumns()
 }
 
 /**

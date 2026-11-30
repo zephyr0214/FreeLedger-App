@@ -830,6 +830,23 @@ export async function adjustAccountBalance(accountId, targetCents, opts = {}) {
     // 重算余额 + 写快照
     await recalcBalance(accountId)
     await writeTodaySnapshot(accountId)
+    /*
+     * ★ 对账流水也要写余额快照（v26）★
+     *   这一行会出现在首页 / 全部交易的列表里；
+     *   其他流水都有小灰字余额，唯独它空着会显得像漏了数据。
+     *   直接写库而不 import transaction.js 的 helper：
+     *   transaction.js 已经 import 本文件，反向 import 会成环。
+     */
+    try {
+      await execute(
+        `UPDATE txn SET balance_after_cents =
+           (SELECT balance_cents FROM account WHERE id = ?)
+         WHERE id = ?`,
+        [accountId, txnId]
+      )
+    } catch (e) {
+      console.warn('[account] 对账流水余额快照失败:', e && e.message)
+    }
   })
 
   return { changed: true, delta, txnId }

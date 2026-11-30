@@ -359,7 +359,14 @@ export default {
 .day-inner {
   width: 44rpx;
   height: 44rpx;
-  border-radius: 50%;
+  /*
+   * ★ 色块形状（用户要求）★
+   *   平时是「大圆角的圆角矩形」（不是正圆）：弧度大但仍看得出方形轮廓，
+   *   一眼能和下面两行金额区分开。
+   *   只有「今天」用正圆（见下面的 .is-today 规则）——
+   *   今天是最特殊的一格，形状本身就是一个标记。
+   */
+  border-radius: 16rpx;
   display: flex;
   align-items: center;
   justify-content: center;
@@ -379,6 +386,8 @@ export default {
 
 .day-cell.is-today .day-inner {
   background-color: var(--app-primary) !important;
+  /* 今天用正圆，和其他日期的「大圆角矩形」形成明显区别 */
+  border-radius: 50%;
 }
 
 .day-cell.is-selected .day-inner {

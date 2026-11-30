@@ -691,7 +691,15 @@ export const SCHEMA_V1 = [
      *   写入时机：createTransaction / updateTransaction 在余额重算之后回填。
      *   NULL = 老数据（v26 之前），迁移会按账户逐笔回填。
      */
-    balance_after_cents INTEGER
+    balance_after_cents INTEGER,
+    /*
+     * 转账行的「转入账户余额」（v26）
+     *   同一个转账行要能同时显示转出方和转入方两条余额：
+     *     转出方 = balance_after_cents（account_id 那一侧）
+     *     转入方 = to_balance_after_cents（to_account_id 那一侧）
+     *   非转账行这一列为 NULL。
+     */
+    to_balance_after_cents INTEGER
   )`,
 
   // ------------------------------------------------------------ 交易-标签

@@ -513,7 +513,7 @@ import TxnIcon from '@/components/TxnIcon.vue'
 import { isLoanPersonCategory } from '@/api/loan.js'
 import { buildTxnBadges } from '@/utils/txnBadges.js'
 import { commonTagIds, tagDiff } from '@/utils/tagIntersect.js'
-import { formatWanYuan, formatBalanceLabel } from '@/utils/money.js'
+import { formatWanYuan, formatTxnBalance } from '@/utils/money.js'
 import { handleBackPress } from '@/utils/layerStack.js'
 import { createRowPressController } from '@/utils/rowPress.js'
 import { confirmDialog, alertDialog } from '@/utils/dialog.js'
@@ -1149,9 +1149,12 @@ export default {
       return parts.filter(Boolean).join(' · ') || '无备注'
     }
 
-    /** 余额小字：老数据没有快照时返回空串，模板 v-if 会隐藏整行 */
+    /**
+     * 余额小字：老数据没有快照时返回空串，模板 v-if 会隐藏整行。
+     * 转账显示「转出后 → 转入后」，普通流水只有一个数字。
+     */
     function balanceLabel(txn) {
-      return formatBalanceLabel(txn.balance_after_cents)
+      return formatTxnBalance(txn)
     }
 
     /**
@@ -1950,6 +1953,8 @@ export default {
   font-size: 20rpx;
   color: var(--app-text-3);
   font-variant-numeric: tabular-nums;
+  /* 转账的「¥A → ¥B」必须整行显示，断在箭头中间会读成两个数 */
+  white-space: nowrap;
 }
 
 .txn-day {

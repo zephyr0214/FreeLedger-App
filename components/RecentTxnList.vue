@@ -147,7 +147,7 @@ import { formatDayHeader, formatTime } from '@/utils/date.js'
 import { listTags } from '@/api/tag.js'
 import { isLoanPersonCategory } from '@/api/loan.js'
 import { buildTxnBadges } from '@/utils/txnBadges.js'
-import { formatBalanceLabel } from '@/utils/money.js'
+import { formatTxnBalance } from '@/utils/money.js'
 import { commonTagIds, tagDiff } from '@/utils/tagIntersect.js'
 import { createRowPressController } from '@/utils/rowPress.js'
 import { pushLayer } from '@/utils/layerStack.js'
@@ -402,9 +402,17 @@ export default {
       return 'auto'
     }
 
-    /** 余额小字：老数据没有快照时返回空串，模板 v-if 隐藏 */
+    /**
+     * 余额小字：老数据没有快照时返回空串，模板 v-if 隐藏。
+     *
+     * ★ 传 props.accountId 是必须的 ★
+     *   账户详情里一笔转账只出现一次（转出或转入），
+     *   要按当前账户视角取「自己那一端」的余额；
+     *   其他详情页（标签 / 分类 / 预算 / 周期）没有账户视角，
+     *   转账仍然显示「转出后 → 转入后」。
+     */
     function balanceLabel(txn) {
-      return formatBalanceLabel(txn.balance_after_cents)
+      return formatTxnBalance(txn, props.accountId)
     }
 
     /* ------------------------------------------------------ 交互 */
@@ -749,6 +757,8 @@ export default {
   font-size: 20rpx;
   color: var(--app-text-3);
   font-variant-numeric: tabular-nums;
+  /* 转账的「¥A → ¥B」必须整行显示，断在箭头中间会读成两个数 */
+  white-space: nowrap;
 }
 
 /* 金额列：大金额 + 小灰字余额 */

@@ -39,16 +39,42 @@ const MAX_PAGE_SIZE = 500
  *   create / update 两个路径都要在余额重算之后立刻回填，
  *   而且都必须容错：老库/测试库可能还没有 balance_after_cents 列，
  *   写失败不能阻断记账主流程（只是少一个小灰字）。
+ *
+ * ★ 转账要写两个余额 ★
+ *   一笔转账在转出账户里显示「转出后余额」，在转入账户里显示「转入后余额」。
+ *   所以除了 balance_after_cents（转出方），还要查一下 to_account_id 的余额
+ *   写进 to_balance_after_cents。非转账这两列语义一致，to 列留 null。
  */
 async function snapshotBalanceAfter(txnId, accountId) {
   if (!txnId || !accountId) return
   try {
     const row = await queryOne('SELECT balance_cents FROM account WHERE id = ?', [accountId])
     if (!row) return
-    await execute(
-      'UPDATE txn SET balance_after_cents = ? WHERE id = ?',
-      [Number(row.balance_cents) || 0, txnId]
-    )
+    const balance = Number(row.balance_cents) || 0
+
+    let toBalance = null
+    const t = await queryOne('SELECT type, to_account_id FROM txn WHERE id = ?', [txnId])
+    if (t && t.type === 'transfer' && t.to_account_id) {
+      const toRow = await queryOne('SELECT balance_cents FROM account WHERE id = ?', [t.to_account_id])
+      if (toRow) toBalance = Number(toRow.balance_cents) || 0
+    }
+
+    try {
+      await execute(
+        'UPDATE txn SET balance_after_cents = ?, to_balance_after_cents = ? WHERE id = ?',
+        [balance, toBalance, txnId]
+      )
+    } catch (e) {
+      /*
+       * ★ 第二列还不存在时退回单列写入 ★
+       *   真机出现过「库已升到 v26、但只加了第一列」的半成品库：
+       *   开库自检会补齐（见 api/db/index.js ensureTxnBalanceColumns），
+       *   但万一补列失败，也不能让整行余额都没有 ——
+       *   至少把转出端写进去，转账右端暂时空着。
+       */
+      if (!/no such column/i.test(String(e && e.message))) throw e
+      await execute('UPDATE txn SET balance_after_cents = ? WHERE id = ?', [balance, txnId])
+    }
   } catch (e) {
     console.warn('[txn] 写入余额快照失败:', e && e.message)
   }
@@ -65,10 +91,16 @@ function normalizeTxn(row) {
     /*
      * 这笔之后的账户余额（v26）。
      * null = 老数据（迁移前没回填成功）→ 界面不显示那一行灰字。
+     *
+     * to_balance_after_cents 只对转账有值：转入账户在这笔转账之后的余额。
+     * 转账行在列表里要同时展示「转出后 → 转入后」两端的余额。
      */
     balance_after_cents: row.balance_after_cents === null || row.balance_after_cents === undefined
       ? null
       : Number(row.balance_after_cents),
+    to_balance_after_cents: row.to_balance_after_cents === null || row.to_balance_after_cents === undefined
+      ? null
+      : Number(row.to_balance_after_cents),
     /** 这笔是否不计入预算 */
     exclude_from_budget: Number(row.exclude_from_budget) === 1,
     /**

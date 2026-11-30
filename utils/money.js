@@ -132,20 +132,70 @@ export function formatWanYuan(cents) {
 }
 
 /**
- * 流水行右下角的「余额」小字。
+ * 流水行右下角的余额数字。
+ *
+ * ★ 不带「余额」两个字（用户要求）★
+ *   行里已经能看出这是余额（小灰字贴在金额下方），
+ *   前缀只会把本来就窄的右栏再占掉两个字。
+ *
  * null / undefined = 老数据没有余额快照（v26 之前），不显示这一行。
  * 不做「万」缩写：余额是精确数字，缩写会让人以为少了。
  */
 export function formatBalanceLabel(cents) {
-  /*
-   * 流水行右下角的「余额」小字。
-   * null / undefined = 老数据没有余额快照（v26 之前），不显示这一行。
-   * 不做「万」缩写：余额是精确数字，缩写会让人以为少了。
-   */
   if (cents === null || cents === undefined) return ''
   const n = Number(cents)
   if (!Number.isFinite(n)) return ''
-  return `余额 ${formatCents(n, { symbol: '¥', grouping: true, autoWan: false })}`
+  return formatCents(n, { symbol: '¥', grouping: true, autoWan: false })
+}
+
+/**
+ * 流水行下方的余额小字（v26 快照），按行类型 / 视角取不同口径。
+ *
+ * ★ 三种情况（用户本轮第 1 条）★
+ *   1. 普通流水
+ *        ¥1,234.56
+ *   2. 转账（全局列表：首页 / 全部交易）
+ *        ¥1,234.56 → ¥5,678.90
+ *        左边转出账户转完之后的余额，右边转入账户到账之后的余额。
+ *   3. 转账（账户详情内，传 perspectiveAccountId）
+ *        只显示本账户那一端：
+ *          转出账户的详情 → 转出后余额
+ *          转入账户的详情 → 转入后余额
+ *        一笔转账在同一个账户详情里只会出现一次，
+ *        再显示整条箭头反而让人以为有两条流水。
+ *
+ * @param {object} txn 流水（normalizeTxn 之后）
+ * @param {string} perspectiveAccountId 当前页面视角的账户 id，可空
+ * @returns {string} 空串表示不显示
+ */
+export function formatTxnBalance(txn, perspectiveAccountId = '') {
+  if (!txn) return ''
+  const isTransfer = txn.type === 'transfer'
+
+  if (isTransfer && perspectiveAccountId) {
+    if (txn.account_id === perspectiveAccountId) {
+      return formatBalanceLabel(txn.balance_after_cents)
+    }
+    if (txn.to_account_id === perspectiveAccountId) {
+      return formatBalanceLabel(txn.to_balance_after_cents)
+    }
+    // 理论上不会走到这里（账户详情只查本账户）；兜底按转出端显示
+    return formatBalanceLabel(txn.balance_after_cents)
+  }
+
+  if (isTransfer) {
+    const outLabel = formatBalanceLabel(txn.balance_after_cents)
+    const inLabel = formatBalanceLabel(txn.to_balance_after_cents)
+    /*
+     * ★ 两端都有才画箭头 ★
+     *   老数据可能只回填了一端（迁移失败 / 旧备份导入），
+     *   这时只显示有的那个数字，不要拼出「¥100 → 」这种半截文案。
+     */
+    if (outLabel && inLabel) return `${outLabel} → ${inLabel}`
+    return outLabel || inLabel
+  }
+
+  return formatBalanceLabel(txn.balance_after_cents)
 }
 
 /** 紧凑展示：12345 分 -> "123.45"，超过 1 万元显示 "1.2万" */

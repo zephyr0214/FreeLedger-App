@@ -986,8 +986,8 @@ export async function importPayload(payload, opt = {}) {
             cycle_id, created_at, updated_at, deleted_at,
             exclude_from_budget, exclude_from_stats,
             reimburse_status, reimburse_day, reimburse_amount_cents, reimburse_account_id,
-            batch_id, balance_after_cents)
-           VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)`,
+            batch_id, balance_after_cents, to_balance_after_cents)
+           VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)`,
           [
             t.id, t.type, t.amount_cents, t.account_id, t.to_account_id || null,
             t.category_id || null, t.note || '',
@@ -1025,7 +1025,14 @@ export async function importPayload(payload, opt = {}) {
              */
             t.balance_after_cents === null || t.balance_after_cents === undefined
               ? null
-              : Number(t.balance_after_cents)
+              : Number(t.balance_after_cents),
+            /*
+             * 转账转入端余额（v26）：同样老备份缺列 → NULL。
+             * 两列必须一起导入，否则转账行恢复后只有「→ 」的半截文案。
+             */
+            t.to_balance_after_cents === null || t.to_balance_after_cents === undefined
+              ? null
+              : Number(t.to_balance_after_cents)
           ]
         )
         report.transactions++

@@ -199,7 +199,13 @@ console.log('=== 5. 月历：色块只包日期，金额加回来 ===')
     true
   )
   check('圆块是固定尺寸（不再铺满整个方格）', /width: 44rpx/.test(calStyle) && /height: 44rpx/.test(calStyle), true)
-  check('圆块是圆形', /\.day-inner \{[^}]*border-radius: 50%/.test(calStyle), true)
+  /*
+   * ★ 色块形状（本轮用户第 2 条）★
+   *   平时是「大圆角的圆角矩形」（16rpx），只有「今天」用正圆。
+   *   这里两条一起断言，防止以后又把平时改回正圆、或把今天改成圆角。
+   */
+  check('平时色块是大圆角矩形', /\.day-inner \{[^}]*border-radius: 16rpx/.test(calStyle), true)
+  check('今天色块是正圆', /\.day-cell\.is-today \.day-inner \{[^}]*border-radius: 50%/.test(calStyle), true)
   check('圆块不再 width: 100%', /\.day-inner \{[^}]*width: 100%/.test(calStyle), false)
 
   // 金额必须在（用户明确要求加回来）

@@ -631,6 +631,36 @@ export function validateItem(raw, ctx) {
     }
   }
 
+  /*
+   * ★ 微信/支付宝「收到」钱但没说用途 → 红包礼金（用户要求）★
+   *
+   * ★ 场景 ★
+   *   「微信收到 200」「支付宝收款 88」这类收入，用户没说这笔钱是什么
+   *   （工资、退款、报销、还款…都没有提），朋友之间发红包/转账是最常见的。
+   *   提示词已经教模型这么做，但模型不保证听话，
+   *   所以这里再加一道确定性兜底。
+   *
+   * ★ 为什么只在「分类空着或是兜底类」时才改 ★
+   *   用户说了用途（工资/退款/还款…）时模型选到的分类不能抢；
+   *   只有模型没给分类、或只给了「其他收入」这种泛类时，才挂红包礼金。
+   *
+   * ★ 方向也一起纠正 ★
+   *   「收到 / 收款 / 到账」明确是钱进来，模型判成支出时改回 income。
+   *   「发红包 / 给别人转钱」不算 —— detectGiftIncomeIntent 内部已经排除。
+   */
+  if (detectGiftIncomeIntent(intentText)) {
+    const giftTarget = findGiftIncomeCategory(ctx.categories)
+    if (giftTarget) {
+      type = 'income'
+      const currentCat = ctx.categories.find((c) => c.id === categoryId)
+      const isGeneric = !categoryId || /其他|其它|杂项|未分类|不明/.test(String(currentCat && currentCat.name))
+      if (isGeneric) {
+        categoryId = giftTarget.id
+        categoryName = giftTarget.name
+      }
+    }
+  }
+
   // 账户
   let accountId = null
   let accountName = ''
@@ -760,6 +790,76 @@ function findSystemCategory(categories, name, type) {
   return list.find(
     (c) => c.name === name && c.type === type && groupIds.has(c.parent_id)
   ) || null
+}
+
+/**
+ * 找「红包礼金」这个收入分类。
+ *
+ * ★ 为什么不走 findSystemCategory ★
+ *   红包礼金是默认收入分类里的**一级分类**（没有父级），
+ *   而 findSystemCategory 专门找「系统分类」组下面的固定子类，口径不同。
+ *
+ * ★ 两步查找 ★
+ *   1. 先按默认名字精确找「红包礼金」；
+ *   2. 老库/用户改过名字时，退到任意名字含红包/礼金的收入分类。
+ *   找不到就返回 null（这条兜底静默放弃，交给原有分类兜底）。
+ */
+function findGiftIncomeCategory(categories) {
+  const list = Array.isArray(categories) ? categories : []
+  return list.find((c) => c.type === 'income' && c.name === '红包礼金')
+    || list.find((c) => c.type === 'income' && /红包|礼金|压岁钱|份子钱/.test(String(c.name || '')))
+    || null
+}
+
+/**
+ * 判断原句是不是「收到一笔钱、但没说用途」的红包/礼金场景。
+ *
+ * ★ 正向条件 ★
+ *   · 明确出现「红包 / 礼金 / 压岁钱 / 份子钱」，且有「收到 / 收了 / 领了」；
+ *   · 或者出现收款平台（微信 / 支付宝 / QQ / 收款码 / 转账）+ 收款动词
+ *     （收到 / 收款 / 收了 / 领了 / 入账 / 到账），且没说用途。
+ *
+ * ★ 反向条件（命中就返回 false）★
+ *   · 说了用途：工资、奖金、报销、退款、还款、借、利息、分红、
+ *     租金、货款、佣金、提成、兼职、稿费、卖…
+ *   · 是花钱方向：付、支付、花、买、消费、发红包、给红包…
+ *     「微信收到货后付 200」这类句子不能被当成收入。
+ *
+ * ★ 为什么写得这么窄 ★
+ *   这个兜底会把分类改成红包礼金、方向改成收入，
+ *   误判的代价比「没兜底」大得多。宁可漏判交给模型，也不要错判。
+ *
+ * @param {string} text 备注 + 原句
+ * @returns {boolean}
+ */
+export function detectGiftIncomeIntent(text) {
+  const t = String(text || '')
+  if (!t) return false
+
+  const hasGift = /红包|礼金|压岁钱|份子钱/.test(t)
+  const hasReceive = /收到|收款|收了|领了|收下|入账|到账|进账/.test(t)
+  /*
+   * 注意「支付宝」里含「支付」两个字 —— 这里不能匹配光秃秃的「支付」，
+   * 否则「支付宝收款」会被当成付款方向。用「支付了 / 支付给」这种带宾语的写法。
+   */
+  const hasGive = /发红包|给红包|送给|送红包|发出|包了|付款|支付了|支付给|付了|花了|买了|消费/.test(t)
+
+  if (hasGift) {
+    // 红包 + 收到 + 不是发出去 → 典型红包收入
+    return hasReceive && !hasGive
+  }
+
+  /*
+   * 说了用途就不抢分类。
+   * 「还我 / 还了」并进还款类：别人还钱不是红包。
+   */
+  if (/工资|薪|奖金|报销|退款|退货|还款|还我|还了|还钱|借|利息|分红|租金|房租|货款|尾款|佣金|提成|兼职|稿费|卖/.test(t)) {
+    return false
+  }
+  if (hasGive) return false
+
+  const hasPlatform = /微信|支付宝|QQ|收款码|扫码|转账/.test(t)
+  return hasPlatform && hasReceive
 }
 
 /**
@@ -1235,6 +1335,16 @@ export async function parseMessageToTransactions(text, ctx) {
      等于这句话白记了。优先级：**已有分类 > 兜底类 > 不存在的分类**。
    - 实在对不上列表里任何一项，就给 null（程序会自动挂到兜底类），
      但**绝对不要**输出列表以外的分类名。
+7b. **★★ 微信/支付宝「收到」钱但没说用途 → 默认红包礼金 ★★**
+   - 「微信收到 200」「支付宝收款 88」「收到一笔转账 500」这类句子：
+     钱进来了，但没说是工资、退款、报销、还款还是卖东西，
+     默认选列表里的「红包礼金」（没有这一项时选语义最接近红包/礼金的收入分类）。
+     朋友之间发红包/微信转账是最常见的场景。
+   - 只能用在 type="income" 上；方向必须是收入，不能记成支出或转账。
+   - 只要用户说了用途（工资、奖金、退款、报销、还款、房租、货款…），
+     就按用途选分类，**不要**套红包礼金。
+   - 相反方向不算：发红包、给别人转钱、付款是支出，不是这条规则。
+   - 例：「微信收到 88」→ {"amount": 88, "type": "income", "category": "红包礼金"}
 8. account 必须从给定的账户名列表里选，选不到就给 null。
 9. **转账（transfer）必须同时给出转出账户 account 和转入账户 toAccount**。
    - 例：「微信转给支付宝200元」→ account="微信"，toAccount="支付宝"

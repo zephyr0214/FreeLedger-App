@@ -294,7 +294,7 @@ import HeaderAction from '@/components/HeaderAction.vue'
 import { isLoanPersonCategory } from '@/api/loan.js'
 import { buildTxnBadges } from '@/utils/txnBadges.js'
 import { commonTagIds, tagDiff } from '@/utils/tagIntersect.js'
-import { formatWanYuan, formatBalanceLabel } from '@/utils/money.js'
+import { formatWanYuan, formatTxnBalance } from '@/utils/money.js'
 import { buildTxnFilterQuery, countActiveFilters } from '@/utils/txnFilter.js'
 import { handleBackPress } from '@/utils/layerStack.js'
 import { confirmDialog, alertDialog } from '@/utils/dialog.js'
@@ -1004,9 +1004,9 @@ export default {
       return parts.filter(Boolean).join(' · ') || '无备注'
     }
 
-    /** 余额小字：老数据没有快照时返回空串，模板 v-if 隐藏 */
+    /** 余额小字：老数据没有快照时返回空串，模板 v-if 隐藏；转账显示转出 → 转入 */
     function balanceLabel(txn) {
-      return formatBalanceLabel(txn.balance_after_cents)
+      return formatTxnBalance(txn)
     }
 
     /**
@@ -1638,6 +1638,8 @@ export default {
   font-size: 20rpx;
   color: var(--app-text-3);
   font-variant-numeric: tabular-nums;
+  /* 转账的「¥A → ¥B」必须整行显示，断在箭头中间会读成两个数 */
+  white-space: nowrap;
 }
 
 .empty-wrap {

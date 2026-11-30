@@ -170,33 +170,74 @@ console.log('=== 流水余额快照（v26）===')
   const schema = read('api/db/schema.js')
   check('SCHEMA_VERSION 到 26', /export const SCHEMA_VERSION = 26/.test(schema), true)
   check('txn 表有 balance_after_cents', /balance_after_cents INTEGER/.test(schema), true)
+  check('txn 表有 to_balance_after_cents', /to_balance_after_cents INTEGER/.test(schema), true)
 
   const db = read('api/db/index.js')
   check('迁移链有 v26', /version: 26/.test(db), true)
   check('v26 用 migrateTxnBalanceAfter', /up: migrateTxnBalanceAfter/.test(db), true)
-  check('迁移会加列', /ALTER TABLE txn ADD COLUMN balance_after_cents/.test(db), true)
   /*
-   * ★ 转账不能写两次 ★
-   *   一笔转账同时出现在转出方和转入方的累计里；
-   *   如果两边都写，后跑的转入方会覆盖转出方的余额。
-   *   只允许 account_id 是当前账户的那些行写回。
+   * ★ 两列都要加 ★
+   *   转账在转出账户显示「转出后余额」、在转入账户显示「转入后余额」，
+   *   少一列就会有一端没数字。
    */
-  check(
-    '迁移只写转出方视角',
-    /if \(r\.account_id === acc\.id\) \{\s*\n\s*batch\.push\(\{ id: r\.id, value: running \}\)/.test(db),
-    true
-  )
+  check('迁移列清单包含两列', /'balance_after_cents',\s*\n\s*'to_balance_after_cents'/.test(db), true)
+  check('迁移循环加列', /ALTER TABLE txn ADD COLUMN \$\{col\} INTEGER/.test(db), true)
+  /*
+   * ★ 转账两个视角必须分批次写 ★
+   *   batchOut 写 balance_after_cents，batchIn 写 to_balance_after_cents；
+   *   混在一个 batch 里 CASE 只能带一个列名，另一端会漏写或写错列。
+   */
+  check('迁移按列分两个批次', /let batchOut = \[\]\s*\n\s*let batchIn = \[\]/.test(db), true)
+  check('转出方写 balance_after_cents',
+    /flush\('balance_after_cents', batchOut\)/.test(db), true)
+  check('转入方写 to_balance_after_cents',
+    /flush\('to_balance_after_cents', batchIn\)/.test(db), true)
+  check('转入方只处理 transfer', /r\.to_account_id === acc\.id && r\.type === 'transfer'/.test(db), true)
+  /*
+   * ★ 真机踩过的半迁移库 ★
+   *   版本号已是 26、但只加了第一列 —— 迁移不会再跑。
+   *   开库时必须做一次列自检，缺列就重跑 v26 回填。
+   */
+  check('有开库列自检', /async function ensureTxnBalanceColumns/.test(db), true)
+  check('迁移结束后调用自检', /await ensureTxnBalanceColumns\(\)\s*\n\}/.test(db), true)
+  check('自检缺列时重跑 v26', /await migrateTxnBalanceAfter\(\)/.test(db), true)
 
   const txn = read('api/transaction.js')
   check('创建后写余额快照', /await snapshotBalanceAfter\(id, finalAccountId\)/.test(txn), true)
   check('编辑后写余额快照', /await snapshotBalanceAfter\(id, finalAccountId\)/.test(txn), true)
   check('normalize 输出余额字段', /balance_after_cents:/.test(txn), true)
+  check('normalize 输出转入端余额', /to_balance_after_cents:/.test(txn), true)
+  check('快照同时写两列', /SET balance_after_cents = \?, to_balance_after_cents = \?/.test(txn), true)
+  check('快照会查转入账户', /t\.type === 'transfer' && t\.to_account_id/.test(txn), true)
+  check('缺列时退回单列快照', /UPDATE txn SET balance_after_cents = \? WHERE id = \?/.test(txn), true)
+
+  const account = read('api/account.js')
+  check('对账流水也写余额快照', /UPDATE txn SET balance_after_cents =/.test(account), true)
+
+  const reimburse = read('api/reimburse.js')
+  check('报销到账写余额快照', /UPDATE txn SET balance_after_cents =/.test(reimburse), true)
 
   const backup = read('api/backup.js')
   check('导入带余额快照', /balance_after_cents/.test(backup), true)
+  check('导入带转入端余额快照', /to_balance_after_cents/.test(backup), true)
+  check('导入列数与占位符一致（25 列 / 25 问号）',
+    /batch_id, balance_after_cents, to_balance_after_cents\)\s*\n\s*VALUES \(\?,/.test(backup), true)
 
   const money = read('utils/money.js')
   check('余额文案工具存在', /export function formatBalanceLabel/.test(money), true)
+  check('余额文案不再带「余额」前缀', /return `余额 /.test(money), false)
+  check('有按行类型取余额的工具', /export function formatTxnBalance/.test(money), true)
+  check('转账两端用箭头连接', /outLabel && inLabel\) return `\$\{outLabel\} → \$\{inLabel\}`/.test(money), true)
+  check('账户视角优先取转入端', /to_balance_after_cents\)\s*\n\s*\}/.test(money), true)
+
+  for (const rel of ['pages/index/index.vue', 'pages/txn/list.vue', 'components/RecentTxnList.vue']) {
+    const src = read(rel)
+    check(`${rel} 使用 formatTxnBalance`, /formatTxnBalance/.test(src), true)
+  }
+  check('详情页传入账户视角', /formatTxnBalance\(txn, props\.accountId\)/.test(read('components/RecentTxnList.vue')), true)
+  for (const rel of ['pages/index/index.vue', 'pages/txn/list.vue', 'components/RecentTxnList.vue']) {
+    check(`${rel} 余额行不换行`, /\.txn-balance \{[\s\S]{0,200}?white-space: nowrap/.test(read(rel)), true)
+  }
 }
 
 console.log('=== 详情页多选：返回键先取消多选 ===')
