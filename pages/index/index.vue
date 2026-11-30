@@ -70,40 +70,35 @@
           </view>
 
           <!--
-            本月支出
-            ★ 今日支出 / 今日收入已删除（用户要求）★
-              概览卡只保留「本月」口径：本月支出、本月收入、本月结余。
-              今日数字在首页最近收支的日期分组里已经能看出来，
-              再占概览卡两格反而稀释了「这个月过得怎么样」。
+            本月支出（参考账户页概览）
+            ★ 支出不加文字（用户要求）★
+              大数字本身就是结论，不再写「本月支出」；
+              月份在卡片头的「2026年11月」里已经说明了。
+            ★ 今日支出 / 今日收入已删除 ★
+              概览卡只保留本月口径：收入、结余放在下方两格。
           -->
           <view class="ov-top">
-            <view class="ov-top-item">
-              <text class="ov-top-label">本月支出</text>
-              <view class="ov-top-amount">
-                <MoneyText
-                  :cents="overview.monthExpense"
-                  type="expense"
-                  :size="44"
-                  :weight="600"
-                />
-              </view>
-            </view>
+            <MoneyText
+              :cents="overview.monthExpense"
+              type="expense"
+              :size="56"
+              :weight="600"
+            />
           </view>
 
-          <!-- 下方：本月收入 / 本月结余
-               ★ 结余按正负着色 ★ 正数绿、负数红，一眼看出盈亏 -->
-          <view class="ov-split">
-            <view class="ov-item">
-              <text class="ov-item-label">本月收入</text>
-              <MoneyText :cents="overview.monthIncome" type="income" :size="30" :weight="500" />
+          <!-- 下方两格：收入 / 结余，标签在上、金额在下，左对齐 -->
+          <view class="ov-sub-row">
+            <view class="ov-sub-item">
+              <text class="ov-sub-label">收入</text>
+              <MoneyText :cents="overview.monthIncome" type="income" :size="24" :weight="500" />
             </view>
-            <view class="ov-divider" />
-            <view class="ov-item">
-              <text class="ov-item-label">本月结余</text>
+            <view class="ov-sub-divider" />
+            <view class="ov-sub-item">
+              <text class="ov-sub-label">结余</text>
               <MoneyText
                 :cents="overview.monthBalance"
                 variant="balance"
-                :size="30"
+                :size="24"
                 :weight="500"
               />
             </view>
@@ -1398,10 +1393,11 @@ export default {
   color: var(--app-text-2);
 }
 
-/* 上方：本月支出（今日数字已按用户要求删除，只留本月口径）
-   ★ 左对齐（用户要求）★
-     只剩一项后居中会让金额浮在卡片中间，
-     左对齐和下面的预算 / 列表形成同一条视觉基线。 */
+/*
+ * 上方：本月支出大数字（参考账户页概览）
+ * ★ 支出不加文字、靠左 ★
+ *   大数字本身就是结论；和下面两格的标签形成「结论 → 明细」的层级。
+ */
 .ov-top {
   display: flex;
   align-items: baseline;
@@ -1410,56 +1406,37 @@ export default {
   border-bottom: 1rpx solid var(--app-line);
 }
 
-.ov-top-item {
+/*
+ * 下方两格：收入 / 结余
+ *
+ * ★ 参考账户页概览的 sub row ★
+ *   标签在上、金额在下，align-items: flex-start 左对齐；
+ *   两格 flex:1 等分，金额再长也不会把分隔线顶歪。
+ */
+.ov-sub-row {
   display: flex;
-  /* ★ 标签和金额同一行（用户要求）★
-     概览里只剩「本月支出」一项，竖排会浪费一整行高度；
-     横排「本月支出  ¥1,234.56」更像一句结论。 */
-  flex-direction: row;
-  align-items: baseline;
-  gap: 12rpx;
-  /* 不设 flex:1，宽度由内容决定；外层靠左，标签和金额紧挨着 */
-  min-width: 0;
-}
-
-.ov-top-label {
-  font-size: 24rpx;
-  color: var(--app-text-2);
-}
-
-/* 金额行：只放金额本身
-   ★ 不再套「+ / -」符号 ★
-     支出额前面加「-」会让人以为是负数，
-     跟下面带正负号的结余摆在一起更容易混淆。 */
-.ov-top-amount {
-  display: flex;
-  align-items: baseline;
-  gap: 2rpx;
-}
-
-/* 下方两项：本月收入 / 本月结余 */
-.ov-split {
-  display: flex;
-  align-items: center;
+  align-items: flex-start;
+  gap: 16rpx;
   margin-top: 24rpx;
 }
 
-.ov-item {
+.ov-sub-item {
   flex: 1;
+  min-width: 0;
   display: flex;
   flex-direction: column;
-  align-items: center;
+  align-items: flex-start;
   gap: 6rpx;
 }
 
-.ov-item-label {
+.ov-sub-label {
   font-size: 22rpx;
   color: var(--app-text-3);
 }
 
-.ov-divider {
+.ov-sub-divider {
   width: 1rpx;
-  height: 48rpx;
+  height: 44rpx;
   background-color: var(--app-line);
 }
 
