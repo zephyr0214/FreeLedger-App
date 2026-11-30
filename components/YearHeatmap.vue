@@ -19,47 +19,48 @@
     </view>
 
     <!--
-      GitHub 贡献图样式：一列 = 一周（周一在上、周日在下）
+      GitHub 样式，但拆成上下两块：1~6 月一块、7~12 月一块
 
-      ★ 为什么改成周列 ★
-        按月分行时每个月一行，看不出「连续几周都花得多」；
-        周列把同一天在一年里的位置固定住，颜色能连成块，
-        和 GitHub 的年度贡献图是同一个读法。
-
+      ★ 一列 = 一周（周一在上、周日在下），每格 = 一天，格子是正方形 ★
+        半年只有 26 周左右，格子比「整年 53 周挤一行」大得多，
+        手机上也能看清、点中。
       ★ 动态范围 ★
-        今年只画到今天（最后一列里今天之后透明）；
-        往年画满 12 月，跨到下一年的格子也透明；
-        年份范围由个人信息页按真实流水算好传进来。
+        今年 1~6 月只显示 1~6 这块；
+        今年 7~12 月把当前半年放上面（7~12 上、1~6 下）；
+        往年两块按 1~6 / 7~12 顺序。
     -->
     <view class="heat-body">
-      <view class="weekday-col">
-        <text
-          v-for="(w, i) in weekdayLabels"
-          :key="i"
-          class="weekday-text"
-        >{{ w }}</text>
-      </view>
+      <view v-for="block in blocks" :key="block.key" class="heat-block">
+        <text class="block-label">{{ block.label }}</text>
 
-      <view class="heat-main">
-        <!-- 月份标签：挂在包含每月 1 号的那一列上 -->
+        <!-- 月份标签：与下面的周列同宽同间距 -->
         <view class="heat-months">
-          <view v-for="(week, i) in weeks" :key="'m' + i" class="month-cell">
+          <view v-for="(week, i) in block.weeks" :key="'m' + i" class="month-cell">
             <text v-if="week.label" class="month-text">{{ week.label }}</text>
           </view>
         </view>
 
-        <view class="heat-weeks">
-          <view v-for="(week, wi) in weeks" :key="wi" class="week-col">
-            <view
-              v-for="cell in week.cells"
-              :key="cell.key"
-              class="heat-cell"
-              :class="{ 'is-today': cell.key === todayKey }"
-              :style="{
-                backgroundColor: cell.inYear && !cell.future ? colorOf(cell.level) : 'transparent'
-              }"
-              @click="onCellTap(cell)"
-            />
+        <view class="heat-grid">
+          <!-- 左侧星期刻度：周一 / 周三 / 周五 / 周日 -->
+          <view class="weekday-col">
+            <view v-for="(w, i) in weekdayLabels" :key="i" class="weekday-cell">
+              <text class="weekday-text">{{ w }}</text>
+            </view>
+          </view>
+
+          <view class="heat-weeks">
+            <view v-for="(week, wi) in block.weeks" :key="wi" class="week-col">
+              <view
+                v-for="cell in week.cells"
+                :key="cell.key"
+                class="heat-cell"
+                :class="{ 'is-today': cell.key === todayKey }"
+                :style="{
+                  backgroundColor: cell.inBlock ? colorOf(cell.level) : 'transparent'
+                }"
+                @click="onCellTap(cell)"
+              />
+            </view>
           </view>
         </view>
       </view>
@@ -87,7 +88,7 @@ import { computed } from 'vue'
 import { useSettingStore } from '@/stores/setting.js'
 import { tintOf } from '@/utils/theme.js'
 import { formatCents } from '@/utils/money.js'
-import { buildYearHeatWeeks, yearHeatTotal } from '@/utils/heatmap.js'
+import { buildYearHeatBlocks, yearHeatTotal } from '@/utils/heatmap.js'
 import { toDayKey } from '@/utils/date.js'
 
 export default {
@@ -107,13 +108,10 @@ export default {
     const settingStore = useSettingStore()
     const todayKey = toDayKey()
 
-    /*
-     * 周一在上、周日在下。
-     * 只标一 / 三 / 五 / 日 四个刻度，中间留空 —— 七个标签全写会挤成一团。
-     */
+    /* 周一在上、周日在下；中间留空避免七个标签挤成一团 */
     const weekdayLabels = ['一', '', '三', '', '五', '', '日']
 
-    const weeks = computed(() => buildYearHeatWeeks(props.year, props.dayData, new Date()))
+    const blocks = computed(() => buildYearHeatBlocks(props.year, props.dayData, new Date()))
     const totalLabel = computed(() =>
       formatCents(yearHeatTotal(props.dayData), { symbol: '¥' })
     )
@@ -123,7 +121,7 @@ export default {
      *
      * ★ 用主题色 + 透明度，而不是写死绿色 ★
      *   全 App 的主色由用户选，热力图必须跟着换色；
-     *   0 档用卡片浅底（--app-card-2），深浅色模式都能看出「这里没数据」。
+     *   0 档用卡片浅底（--app-card-2），深浅色模式都能看出「这天没支出」。
      */
     function colorOf(level) {
       if (!level) return 'var(--app-card-2)'
@@ -141,20 +139,16 @@ export default {
       emit('year-change', props.year + 1)
     }
 
-    /**
-     * 点格子看当天
-     * 热力图只表达深浅，具体金额还是得点一下；
-     * 没有记录的日子（含去年补齐 / 今年未来）不弹。
-     */
+    /** 点格子看当天；补位格（半年之外的日期）不响应 */
     function onCellTap(cell) {
-      if (!cell.inYear || cell.future) return
+      if (!cell.inBlock) return
       if (!cell.count && !cell.expense) return
       const amount = formatCents(cell.expense, { symbol: '¥' })
       uni.showToast({ title: `${cell.key} 支出 ${amount}`, icon: 'none' })
     }
 
     return {
-      todayKey, weekdayLabels, weeks, totalLabel,
+      todayKey, weekdayLabels, blocks, totalLabel,
       colorOf, prevYear, nextYear, onCellTap
     }
   }
@@ -211,41 +205,27 @@ export default {
   text-align: center;
 }
 
-.heat-body {
-  display: flex;
-  align-items: flex-start;
+/* 两块之间留一点距离，视觉上明确是「上半年 / 下半年」 */
+.heat-block + .heat-block {
+  margin-top: 18rpx;
+}
+
+.block-label {
+  display: block;
+  font-size: 20rpx;
+  color: var(--app-text-3);
+  margin-bottom: 4rpx;
 }
 
 /*
- * 左侧星期刻度
- * padding-top 与上面的月份标签行等高，保证「一」对齐第一行格子。
+ * 月份标签行
+ * margin-left = 星期列宽度 + 间距，保证「1月」正好落在第一列上方。
  */
-.weekday-col {
-  width: 30rpx;
-  flex-shrink: 0;
-  padding-top: 20rpx;
-  display: flex;
-  flex-direction: column;
-}
-
-.weekday-text {
-  height: 12rpx;
-  line-height: 12rpx;
-  margin-bottom: 2rpx;
-  font-size: 14rpx;
-  color: var(--app-text-3);
-}
-
-.heat-main {
-  flex: 1;
-  min-width: 0;
-}
-
-/* 月份标签行：与周列同宽同间距，标签绝对定位向右溢出 */
 .heat-months {
   display: flex;
   gap: 2rpx;
   height: 20rpx;
+  margin-left: 28rpx;
 }
 
 .month-cell {
@@ -264,7 +244,35 @@ export default {
   white-space: nowrap;
 }
 
+.heat-grid {
+  display: flex;
+  align-items: stretch;
+  gap: 6rpx;
+}
+
+/* 星期列：7 个等高槽位，跟随右侧网格总高度拉伸 */
+.weekday-col {
+  width: 22rpx;
+  flex-shrink: 0;
+  display: flex;
+  flex-direction: column;
+}
+
+.weekday-cell {
+  flex: 1;
+  display: flex;
+  align-items: center;
+}
+
+.weekday-text {
+  font-size: 14rpx;
+  line-height: 1;
+  color: var(--app-text-3);
+}
+
 .heat-weeks {
+  flex: 1;
+  min-width: 0;
   display: flex;
   gap: 2rpx;
 }
@@ -278,14 +286,14 @@ export default {
 }
 
 /*
- * 格子：宽度由周列均分（约 11rpx），高度 16rpx。
- * 53 列要在手机宽度里放下，只能做到这个尺寸；
- * GitHub 手机端也是同样的密度。
+ * ★ 每个格子是正方形 ★
+ *   宽度由周列均分（半年约 26 列，约 20rpx），
+ *   高度用 aspect-ratio 跟随宽度，不再写成固定 12rpx。
  */
 .heat-cell {
   width: 100%;
-  height: 12rpx;
-  border-radius: 2rpx;
+  aspect-ratio: 1;
+  border-radius: 3rpx;
 }
 
 /* 今天描一圈正文色，和月历的「今天」呼应 */
@@ -315,7 +323,7 @@ export default {
 .legend-cell {
   width: 18rpx;
   height: 18rpx;
-  border-radius: 3rpx;
+  border-radius: 4rpx;
 }
 
 .heat-total {

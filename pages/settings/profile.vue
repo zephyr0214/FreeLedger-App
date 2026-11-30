@@ -46,16 +46,15 @@
       </view>
 
       <!--
-        数据概览 2×2
+        数据概览 2 列 × 3 行
         ★ 从「我的」页的数据条和数据管理页顶部的统计栏合并而来 ★
-          原来两处各有一半数字（我的：总笔数/账户/记账天数；
-          数据管理：交易/账户/分类/标签），同一份数据看两遍。
-          统一放到个人信息页，四宫格展示，只留这一个出口。
+          原来两处各有一半数字，同一份数据看两遍；
+          现在统一放到个人信息页，每格「文字在左、数字在右」。
       -->
       <view class="stats-grid">
         <view v-for="s in statItems" :key="s.key" class="stat-cell">
-          <text class="stat-value">{{ s.value }}</text>
           <text class="stat-label">{{ s.label }}</text>
+          <text class="stat-value">{{ s.value }}</text>
         </view>
       </view>
 
@@ -110,41 +109,53 @@ export default {
       txnCount: 0,
       accountCount: 0,
       dayCount: 0,
-      categoryCount: 0,
-      tagCount: 0
+      tagCount: 0,
+      categoryRootCount: 0,
+      categoryChildCount: 0,
+      cycleCount: 0
     })
 
     /**
-     * 四宫格的内容
+     * 2 列 × 3 行的统计项
      *
-     * ★ 最后一格是「分类 / 标签」两个数 ★
-     *   数据管理页原来的统计栏有 4 项（交易/账户/分类/标签），
-     *   加上「我的」页的记账天数一共 5 个数字；
-     *   2×2 只有 4 格，把同属「基础资料」的分类和标签合成一格，
-     *   既不丢数字，也不用挤成第五格。
+     * ★ 顺序按用户指定 ★
+     *   记账天数、总笔数 / 账户、标签 / 一级/二级分类、周期。
+     * ★ 分类为什么要拆两级 ★
+     *   用户要看「一级/二级分类」的数量，两段数字放在同一格里，
+     *   标签写成「一级/二级分类」，值是「一级数 / 二级数」。
      */
     const statItems = computed(() => [
+      { key: 'day', label: '记账天数', value: stats.value.dayCount },
       { key: 'txn', label: '总笔数', value: stats.value.txnCount },
       { key: 'account', label: '账户', value: stats.value.accountCount },
-      { key: 'day', label: '记账天数', value: stats.value.dayCount },
-      { key: 'cat', label: '分类 / 标签', value: `${stats.value.categoryCount} / ${stats.value.tagCount}` }
+      { key: 'tag', label: '标签', value: stats.value.tagCount },
+      {
+        key: 'category',
+        label: '一级/二级分类',
+        value: `${stats.value.categoryRootCount} / ${stats.value.categoryChildCount}`
+      },
+      { key: 'cycle', label: '周期', value: stats.value.cycleCount }
     ])
 
     async function loadStats() {
       try {
-        const [t, a, d, c, g] = await Promise.all([
+        const [t, a, d, g, cr, cc, cy] = await Promise.all([
           queryOne('SELECT COUNT(*) AS c FROM txn WHERE deleted_at IS NULL'),
           queryOne('SELECT COUNT(*) AS c FROM account WHERE deleted_at IS NULL'),
           queryOne('SELECT COUNT(DISTINCT occurred_day) AS c FROM txn WHERE deleted_at IS NULL'),
-          queryOne('SELECT COUNT(*) AS c FROM category WHERE deleted_at IS NULL'),
-          queryOne('SELECT COUNT(*) AS c FROM tag WHERE deleted_at IS NULL')
+          queryOne('SELECT COUNT(*) AS c FROM tag WHERE deleted_at IS NULL'),
+          queryOne('SELECT COUNT(*) AS c FROM category WHERE deleted_at IS NULL AND parent_id IS NULL'),
+          queryOne('SELECT COUNT(*) AS c FROM category WHERE deleted_at IS NULL AND parent_id IS NOT NULL'),
+          queryOne('SELECT COUNT(*) AS c FROM cycle WHERE deleted_at IS NULL')
         ])
         stats.value = {
           txnCount: Number(t ? t.c : 0),
           accountCount: Number(a ? a.c : 0),
           dayCount: Number(d ? d.c : 0),
-          categoryCount: Number(c ? c.c : 0),
-          tagCount: Number(g ? g.c : 0)
+          tagCount: Number(g ? g.c : 0),
+          categoryRootCount: Number(cr ? cr.c : 0),
+          categoryChildCount: Number(cc ? cc.c : 0),
+          cycleCount: Number(cy ? cy.c : 0)
         }
       } catch (e) {
         console.warn('[profile] stats failed', e)
@@ -371,10 +382,11 @@ export default {
 }
 
 /*
- * 数据概览 2×2
+ * 数据概览 2 列 × 3 行
  *
- * ★ 为什么用 calc(50% - 8rpx) ★
- *   gap 是 16rpx，两列各占一半减去半个 gap 才能正好排满一行；
+ * ★ 每格一行：文字在左、数字在右（用户要求）★
+ *   2 列时每格约 300rpx，横排更省高度，6 项只占 3 行。
+ *   gap 16rpx，两列各占一半减去半个 gap 才能正好排满一行；
  *   写死 50% 会让第二列换行。
  */
 .stats-grid {
@@ -389,22 +401,28 @@ export default {
   box-sizing: border-box;
   background-color: var(--app-card);
   border-radius: 20rpx;
-  padding: 24rpx 28rpx;
+  padding: 22rpx 24rpx;
   display: flex;
-  flex-direction: column;
-  gap: 8rpx;
+  flex-direction: row;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12rpx;
 }
 
+/* 文字左对齐 */
+.stat-label {
+  font-size: 23rpx;
+  color: var(--app-text-2);
+  flex-shrink: 0;
+}
+
+/* 数字靠右对齐；等宽数字保证多行上下对齐 */
 .stat-value {
-  font-size: 40rpx;
+  font-size: 30rpx;
   font-weight: 600;
   color: var(--app-text);
   font-variant-numeric: tabular-nums;
-}
-
-.stat-label {
-  font-size: 22rpx;
-  color: var(--app-text-3);
+  text-align: right;
 }
 
 </style>

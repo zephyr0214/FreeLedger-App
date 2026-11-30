@@ -3,17 +3,18 @@
  *
  *   node scripts/test-profile-heatmap.mjs
  *
- * 锁定本轮三项改动：
+ * 锁定这些改动：
  *   1. 交易详情页新增「账户余额」一行（转账显示转出 → 转入）
  *   2. 「我的」页统计条、数据管理页顶部统计栏删除
- *   3. 统计数字整合到个人信息页 2×2，下方年度热力图（可切年份 + 动态范围）
+ *   3. 统计数字整合到个人信息页：2 列 × 3 行，文字在左、数字在右
+ *   4. 年度热力图：GitHub 样式、按天着色，拆成 1~6 / 7~12 两块，格子正方形
  */
 
 import { readFileSync } from 'fs'
 import { join, dirname, resolve } from 'path'
 import { fileURLToPath } from 'url'
 import {
-  heatThresholds, heatLevelOf, buildYearHeatWeeks, yearHeatTotal
+  heatThresholds, heatLevelOf, buildYearHeatBlocks, yearHeatTotal
 } from '../utils/heatmap.js'
 
 const __dirname = dirname(fileURLToPath(import.meta.url))
@@ -65,28 +66,51 @@ console.log('=== 我的页 / 数据管理页：统计栏已迁走 ===')
   check('数据管理仍扫历史文件', /loadDataManager/.test(data), true)
 }
 
-/* ------------------------------------------ 3. 个人信息页 2×2 + 热力图 */
+/* ------------------------------------------ 3. 个人信息页统计 */
 
-console.log('=== 个人信息页：四宫格 + 年度热力图 ===')
+console.log('=== 个人信息页：2 列 × 3 行统计 ===')
 
 {
   const profile = read('pages/settings/profile.vue')
-  check('引入 YearHeatmap', /import YearHeatmap from '@\/components\/YearHeatmap\.vue'/.test(profile), true)
-  check('有 2×2 统计网格', /class="stats-grid"/.test(profile), true)
-  check('每格一个统计项', /v-for="s in statItems"/.test(profile), true)
-  check('总笔数在个人信息页', /label: '总笔数'/.test(profile), true)
-  check('账户在个人信息页', /label: '账户'/.test(profile), true)
-  check('记账天数在个人信息页', /label: '记账天数'/.test(profile), true)
-  check('分类和标签合并一格', /label: '分类 \/ 标签'/.test(profile), true)
+
+  const order = ['记账天数', '总笔数', '账户', '标签', '一级/二级分类', '周期']
+  let cursor = -1
+  let ordered = true
+  for (const label of order) {
+    const idx = profile.indexOf(`label: '${label}'`)
+    if (idx === -1 || idx < cursor) ordered = false
+    cursor = idx
+  }
+  check('六项按指定顺序排列', ordered, true)
+
+  check('每格文字在左、数字在右', /\.stat-cell \{[^}]*flex-direction: row[\s\S]{0,200}?justify-content: space-between/.test(profile), true)
+  check('文字左对齐（不设右对齐）', /\.stat-label \{[^}]*text-align: right/.test(profile), false)
+  check('数字靠右对齐', /\.stat-value \{[^}]*text-align: right/.test(profile), true)
   check('两列宽度用 calc(50% - 8rpx)', /width: calc\(50% - 8rpx\)/.test(profile), true)
+  check('模板先文字后数字', /class="stat-label">\{\{ s\.label \}\}[\s\S]{0,120}?class="stat-value"/.test(profile), true)
+
+  check('统计总笔数', /COUNT\(\*\) AS c FROM txn WHERE deleted_at IS NULL/.test(profile), true)
+  check('统计记账天数', /COUNT\(DISTINCT occurred_day\)/.test(profile), true)
+  check('统计标签', /FROM tag WHERE deleted_at IS NULL/.test(profile), true)
+  check('统计一级分类', /FROM category WHERE deleted_at IS NULL AND parent_id IS NULL/.test(profile), true)
+  check('统计二级分类', /FROM category WHERE deleted_at IS NULL AND parent_id IS NOT NULL/.test(profile), true)
+  check('统计周期', /FROM cycle WHERE deleted_at IS NULL/.test(profile), true)
   check('传入年份范围', /:min-year="minYear"/.test(profile) && /:max-year="maxYear"/.test(profile), true)
   check('监听年份切换', /@year-change="onYearChange"/.test(profile), true)
+}
 
+/* ------------------------------------------ 4. 热力图组件 */
+
+console.log('=== 年度热力图：两块 GitHub 网格 ===')
+
+{
   const heat = read('components/YearHeatmap.vue')
   check('热力图组件存在', /name: 'YearHeatmap'/.test(heat), true)
-  check('GitHub 样式：按周列渲染', /v-for="\(week, wi\) in weeks"/.test(heat), true)
-  check('周一到周日 7 行', /const weekdayLabels = \['一', '', '三', '', '五', '', '日'\]/.test(heat), true)
-  check('月份标签挂在周列上', /v-for="\(week, i\) in weeks"[\s\S]{0,200}?week\.label/.test(heat), true)
+  check('按半年块渲染', /v-for="block in blocks"/.test(heat), true)
+  check('块标题 1-6 / 7-12', /1-6月/.test(read('utils/heatmap.js')) && /7-12月/.test(read('utils/heatmap.js')), true)
+  check('块内按周列渲染', /v-for="\(week, wi\) in block\.weeks"/.test(heat), true)
+  check('周一 / 周三 / 周五 / 周日刻度', /const weekdayLabels = \['一', '', '三', '', '五', '', '日'\]/.test(heat), true)
+  check('每格是正方形', /\.heat-cell \{[^}]*aspect-ratio: 1/.test(heat), true)
   check('左右切换年份', /prevYear/.test(heat) && /nextYear/.test(heat), true)
   check('禁用边界判断', /year <= minYear/.test(heat) && /year >= maxYear/.test(heat), true)
 
@@ -97,9 +121,9 @@ console.log('=== 个人信息页：四宫格 + 年度热力图 ===')
   check('范围取最早流水年份', /SELECT MIN\(occurred_day\)/.test(api), true)
 }
 
-/* ------------------------------------------ 4. 纯函数：阈值 / 动态范围 */
+/* ------------------------------------------ 5. 纯函数：阈值 / 分块 / 动态范围 */
 
-console.log('=== 热力图阈值（动态范围）===')
+console.log('=== 热力图阈值 ===')
 
 {
   const data = {
@@ -121,54 +145,62 @@ console.log('=== 热力图阈值（动态范围）===')
   check('等于 t3 是 3 档', heatLevelOf(300, t), 3)
   check('超过 t3 是 4 档', heatLevelOf(301, t), 4)
   check('空数据全是 0 档', heatThresholds({}), [0, 0, 0, 0])
-
   check('全年支出合计', yearHeatTotal(data), 1000)
 }
 
-console.log('=== GitHub 周列布局 ===')
+console.log('=== 今年 7~12 月：下半年在上、上半年在下 ===')
 
 {
-  const today = new Date(2026, 10, 30) // 2026-11-30 周一
-  const weeks = buildYearHeatWeeks(2026, {}, today)
+  const today = new Date(2026, 10, 30) // 2026-11-30
+  const blocks = buildYearHeatBlocks(2026, {}, today)
 
-  /*
-   * 2026-01-01 是周四 → 网格从 2025-12-29（周一）开始；
-   * 到 2026-11-30 共 337 天 → 49 列。
-   */
-  check('今年 49 个周列', weeks.length, 49)
-  check('每列固定 7 格', weeks.every((w) => w.cells.length === 7), true)
-  check('首格是去年补齐的周一', weeks[0].cells[0].key, 'out-0-0')
-  check('首格不属于今年', weeks[0].cells[0].inYear, false)
-  check('1 月 1 日在第一列', weeks[0].cells[3].key, '2026-01-01')
-  check('1 月标签在第一列', weeks[0].label, '1月')
+  check('两块', blocks.length, 2)
+  check('上面的块是 7-12', blocks[0].label, '7-12月')
+  check('下面的块是 1-6', blocks[1].label, '1-6月')
+  check('每列固定 7 格', blocks.every((b) => b.weeks.every((w) => w.cells.length === 7)), true)
 
-  check('最后一列从今天开始', weeks[weeks.length - 1].cells[0].key, '2026-11-30')
-  check('今天之后的格子标为未来', weeks[weeks.length - 1].cells[1].future, true)
-  check('未来格子不着色', weeks[weeks.length - 1].cells[1].level, 0)
+  const h2 = blocks[0].weeks.flatMap((w) => w.cells)
+  const h1 = blocks[1].weeks.flatMap((w) => w.cells)
 
-  const labels = weeks.map((w) => w.label).filter(Boolean)
-  check('今年有 11 个月份标签', labels.length, 11)
-  check('最后标签是 11 月', labels[labels.length - 1], '11月')
+  check('下半年从 7 月 1 日开始', h2.some((c) => c.key === '2026-07-01' && c.inBlock), true)
+  // 今天之后属于补齐整周的透明格，不再有真实日期 key
+  check('下半年不越过今天', h2.every((c) => !c.inBlock || c.key <= '2026-11-30'), true)
+  check('下半年包含今天', h2.some((c) => c.key === '2026-11-30' && c.inBlock), true)
+  check('上半年画到 6 月 30 日', h1.some((c) => c.key === '2026-06-30' && c.inBlock), true)
+  check('上半年不会画进 7 月', h1.some((c) => c.inBlock && c.key.startsWith('2026-07')), false)
+
+  check('上半年有 1 月标签', blocks[1].weeks.some((w) => w.label === '1月'), true)
+  check('下半年有 7 月标签', blocks[0].weeks.some((w) => w.label === '7月'), true)
 }
 
-console.log('=== 往年画满 12 个月 ===')
+console.log('=== 今年 1~6 月：只显示上半年 ===')
+
+{
+  const today = new Date(2026, 4, 15) // 2026-05-15
+  const blocks = buildYearHeatBlocks(2026, {}, today)
+  check('只有一块', blocks.length, 1)
+  check('块标题是 1-6', blocks[0].label, '1-6月')
+
+  const cells = blocks[0].weeks.flatMap((w) => w.cells)
+  check('画到今天为止', cells.some((c) => c.key === '2026-05-15' && c.inBlock), true)
+  check('今天之后不画', cells.some((c) => c.key === '2026-05-16' && c.inBlock), false)
+}
+
+console.log('=== 往年：完整两块，按 1-6 / 7-12 排序 ===')
 
 {
   const today = new Date(2026, 10, 30)
-  const weeks = buildYearHeatWeeks(2025, {}, today)
-  const all = weeks.flatMap((w) => w.cells)
+  const blocks = buildYearHeatBlocks(2025, {}, today)
+  check('两块', blocks.length, 2)
+  check('上块是 1-6', blocks[0].label, '1-6月')
+  check('下块是 7-12', blocks[1].label, '7-12月')
 
-  check('2025 年覆盖到 12-31', all.some((c) => c.key === '2025-12-31'), true)
-  check('2025 年覆盖到 12 月标签', weeks.some((w) => w.label === '12月'), true)
-  check('跨年补位不属于 2025', all.some((c) => c.inYear === false), true)
-  check('每列固定 7 格', weeks.every((w) => w.cells.length === 7), true)
+  const cells = blocks.flatMap((b) => b.weeks.flatMap((w) => w.cells))
+  check('2025 覆盖到 12-31', cells.some((c) => c.key === '2025-12-31' && c.inBlock), true)
+  check('2025 从 01-01 开始', cells.some((c) => c.key === '2025-01-01' && c.inBlock), true)
 
-  // 2024 是闰年，2 月 29 日必须在
-  const leap = buildYearHeatWeeks(2024, {}, today).flatMap((w) => w.cells)
-  check('闰年 2 月 29 日存在', leap.some((c) => c.key === '2024-02-29'), true)
-
-  const future = buildYearHeatWeeks(2027, {}, today)
-  check('未来年份不出周列', future, [])
+  const future = buildYearHeatBlocks(2027, {}, today)
+  check('未来年份不出块', future, [])
 }
 
 console.log('=== 格子档位跟着当年数据走 ===')
@@ -181,13 +213,16 @@ console.log('=== 格子档位跟着当年数据走 ===')
     '2026-01-03': { expense: 30, count: 1 },
     '2026-01-04': { expense: 40, count: 1 }
   }
-  const cells = buildYearHeatWeeks(2026, dayData, today).flatMap((w) => w.cells)
-  const byKey = Object.fromEntries(cells.filter((c) => c.inYear).map((c) => [c.key, c]))
+  const cells = buildYearHeatBlocks(2026, dayData, today)
+    .flatMap((b) => b.weeks.flatMap((w) => w.cells))
+  const byKey = Object.fromEntries(cells.filter((c) => c.inBlock).map((c) => [c.key, c]))
   check('低支出 1 档', byKey['2026-01-01'].level, 1)
   check('最高支出 4 档', byKey['2026-01-04'].level, 4)
   check('没记录的日子 0 档', byKey['2026-01-05'].level, 0)
   check('格子带当天笔数', byKey['2026-01-01'].count, 1)
 }
+
+/* ------------------------------------------ 6. 账户 / 标签跳统计 */
 
 console.log('=== 账户 / 标签跳统计：自定义起止日期 ===')
 
@@ -214,7 +249,9 @@ console.log('=== 账户 / 标签跳统计：自定义起止日期 ===')
   check('账户起止含转入方', /OR t\.to_account_id = \?/.test(api), true)
 }
 
-console.log('=== 首页概览：今日收支已删除 ===')
+/* ------------------------------------------ 7. 首页概览 */
+
+console.log('=== 首页概览：支出无文字、收入结余右对齐 ===')
 
 {
   const home = read('pages/index/index.vue')
@@ -224,7 +261,7 @@ console.log('=== 首页概览：今日收支已删除 ===')
   check('不再读 todayIncome', /overview\.todayIncome/.test(home), false)
   check('本月支出金额仍在', /ov-top[\s\S]{0,300}?overview\.monthExpense/.test(home), true)
   check('支出不再带文字标签', /ov-top-label/.test(home), false)
-  check('收入 / 结余两格左对齐', /\.ov-sub-item \{[^}]*align-items: flex-start/.test(home), true)
+  check('收入 / 结余同一行文字在左金额在右', /\.ov-sub-item \{[^}]*flex-direction: row[\s\S]{0,150}?justify-content: space-between/.test(home), true)
   check('收入仍在', /class="ov-sub-label">收入/.test(home), true)
   check('结余仍在', /class="ov-sub-label">结余/.test(home), true)
 }

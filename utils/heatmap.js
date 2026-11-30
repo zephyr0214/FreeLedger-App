@@ -12,32 +12,44 @@ function pad2(n) {
 }
 
 /**
- * 一年的每日支出分位数阈值（动态范围）
+ * 一组金额的四分位阈值（动态范围）
  *
  * ★ 为什么每年重新算，而不是固定金额档位 ★
  *   用户有的年份天天几百、有的年份只有零星几笔几十块；
  *   固定档位（如 100/500/1000）会让某些年份整片同色，热力图失去意义。
- *   按当年「有支出的日子」取 25/50/75/95 分位，颜色深浅始终能分出层次。
+ *   按当年实际有值的月份取 25/50/75/95 分位，颜色深浅始终能分出层次。
+ *
+ * @param {number[]} values 已去零（可选）的金额数组
+ * @returns {number[]} [t1,t2,t3,t4]，没有数据时全是 0
+ */
+function quantileThresholds(values) {
+  const list = (values || [])
+    .map((v) => Number(v) || 0)
+    .filter((v) => v > 0)
+    .sort((a, b) => a - b)
+
+  if (list.length === 0) return [0, 0, 0, 0]
+
+  /*
+   * 最近秩法取分位：ceil(N*p)-1
+   *   4 个值 [100,200,300,400] → [100,200,300,400]，
+   *   每个有支出的月份都能落在 1~4 档里；
+   *   写成 floor(N*p) 会在 N=4 时取到第二个值，首尾两档永远用不上。
+   */
+  const pick = (p) => list[Math.max(0, Math.ceil(list.length * p) - 1)]
+  return [pick(0.25), pick(0.5), pick(0.75), pick(0.95)]
+}
+
+/**
+ * 一年的每日支出分位数阈值（月历等按天着色用）
  *
  * @param {Object<string,{expense:number}>} dayData 按日汇总
  * @returns {number[]} [t1,t2,t3,t4]，没有支出时全是 0
  */
 export function heatThresholds(dayData) {
-  const values = Object.values(dayData || {})
-    .map((d) => Number(d && d.expense) || 0)
-    .filter((v) => v > 0)
-    .sort((a, b) => a - b)
-
-  if (values.length === 0) return [0, 0, 0, 0]
-
-  /*
-   * 最近秩法取分位：ceil(N*p)-1
-   *   4 个值 [100,200,300,400] → [100,200,300,400]，
-   *   每个有支出的日子都能落在 1~4 档里；
-   *   写成 floor(N*p) 会在 N=4 时取到第二个值，首尾两档永远用不上。
-   */
-  const pick = (p) => values[Math.max(0, Math.ceil(values.length * p) - 1)]
-  return [pick(0.25), pick(0.5), pick(0.75), pick(0.95)]
+  return quantileThresholds(
+    Object.values(dayData || {}).map((d) => Number(d && d.expense) || 0)
+  )
 }
 
 /**
@@ -61,28 +73,31 @@ export function heatLevelOf(amount, thresholds) {
 }
 
 /**
- * 生成某一年热力图的「周列」数据（GitHub 贡献图样式）
+ * 生成某一年热力图的「半年块」数据
  *
- * ★ 布局 ★
- *   一列 = 一周（周一~周日），一共 53 列左右；
- *   行 = 星期几，所以任意一天的「上下」位置固定，跨月也能连成一片。
- *   月份标签挂在「包含 1 号的那一列」上，由组件绝对定位画在列头。
+ * ★ 布局（用户要求）★
+ *   仍然是 GitHub 样式：一列 = 一周（周一~周日），每格 = 一天，格子是正方形；
+ *   但整年拆成两块，各自单独成行：
+ *     1~6 月一块、7~12 月一块。
+ *   半年只有 26 周左右，格子能做得比 53 周挤在一行时大很多。
  *
- * ★ 动态范围（用户要求）★
- *   · 选中今年：只生成到「今天」，最后一周里今天之后的格子标成 future（透明）；
- *   · 选中往年：画到 12 月 31 日，最后一周里跨到下一年的格子标成 out（透明）；
- *   · 选中未来年份：返回空数组。
+ * ★ 动态范围 ★
+ *   · 今年 1~6 月：只显示 1~6 这块（7~12 还没发生）；
+ *   · 今年 7~12 月：当前半年放上面（7~12 在上、1~6 在下，用户要求）；
+ *   · 往年：完整两块，按 1~6 / 7~12 顺序；
+ *   · 未来年份：返回空数组。
  *
- * ★ 第一周可能带上去年 12 月 ★
- *   1 月 1 日不是周一时，网格从上一年的周一补起；
- *   这些格子 inYear = false，组件画成透明，保持 7 行对齐。
+ * ★ 每块内部的边界 ★
+ *   1 月 1 日 / 7 月 1 日不是周一时，网格从所在周的周一补起，
+ *   补位格（上一年的 12 月底、下一年的 1 月初）inBlock = false，画成透明，
+ *   保证每块都是整齐的 7 行。
  *
  * @param {number} year
- * @param {Object<string,{expense:number,income?:number,count?:number}>} dayData
+ * @param {Object<string,{expense:number,count?:number}>} dayData 该年的按日汇总
  * @param {Date} today 可注入，便于测试
- * @returns {Array<{label:string, cells:Array<{key:string,day:number,expense:number,count:number,level:number,inYear:boolean,future:boolean}>}>}
+ * @returns {Array<{key:string,label:string,weeks:Array<{label:string,cells:Array}>}>}
  */
-export function buildYearHeatWeeks(year, dayData, today = new Date()) {
+export function buildYearHeatBlocks(year, dayData, today = new Date()) {
   const y = Number(year)
   if (!Number.isFinite(y) || y <= 0) return []
 
@@ -90,74 +105,94 @@ export function buildYearHeatWeeks(year, dayData, today = new Date()) {
   if (y > nowY) return []
 
   const thresholds = heatThresholds(dayData)
-  const start = new Date(y, 0, 1)
-  const end = y === nowY
-    ? new Date(nowY, today.getMonth(), today.getDate())
-    : new Date(y, 11, 31)
 
-  /*
-   * 周一作为一周的第一天：
-   * getDay() 里周日 = 0，转成「周一 = 0」需要 (day + 6) % 7。
-   * 1 月 1 日不是周一时，网格往前补几天到那个周一。
+  /**
+   * 生成半年块（startMonth: 0 = 1~6 月，6 = 7~12 月）
    */
-  const offset = (start.getDay() + 6) % 7
-  const gridStart = new Date(y, 0, 1 - offset)
+  const buildHalf = (startMonth) => {
+    const start = new Date(y, startMonth, 1)
+    const naturalEnd = new Date(y, startMonth + 6, 0) // 这半年的最后一天
+    /*
+     * 今年还没走完的半年只画到今天；
+     * 已经过去的半年画到自然月末（如 6 月 30 日）。
+     */
+    const end = (y === nowY && today.getTime() < naturalEnd.getTime())
+      ? new Date(nowY, today.getMonth(), today.getDate())
+      : naturalEnd
 
-  const totalDays = Math.floor((end - gridStart) / 86400000) + 1
-  const weekCount = Math.ceil(totalDays / 7)
+    if (end.getTime() < start.getTime()) return { weeks: [] }
 
-  const weeks = []
-  let lastMonth = -1
+    /* 网格从包含 1 号的周的周一开始 */
+    const offset = (start.getDay() + 6) % 7
+    const gridStart = new Date(y, startMonth, 1 - offset)
 
-  for (let w = 0; w < weekCount; w++) {
-    const cells = []
-    let label = ''
+    /* 网格到包含结束日的周的周日结束 */
+    const endOffset = (end.getDay() + 6) % 7
+    const gridEnd = new Date(end.getFullYear(), end.getMonth(), end.getDate() + (6 - endOffset))
 
-    for (let d = 0; d < 7; d++) {
-      const date = new Date(
-        gridStart.getFullYear(),
-        gridStart.getMonth(),
-        gridStart.getDate() + w * 7 + d
-      )
-      const inYear = date.getFullYear() === y
-      const future = date.getTime() > end.getTime()
+    const weekCount = Math.floor((gridEnd - gridStart) / 86400000 / 7) + 1
+    const weeks = []
+    let lastMonth = -1
 
-      /*
-       * 月份标签只认「已经发生的日子」：
-       * 今年最后一周可能已经跨进 12 月，但今天还在 11 月，
-       * 这时不能提前标出一个「12月」。
-       */
-      if (inYear && !future && date.getMonth() !== lastMonth) {
-        lastMonth = date.getMonth()
-        // 月份标签只挂一次；同一个月跨了几列也只标在第一列
-        if (!label) label = `${lastMonth + 1}月`
+    for (let w = 0; w < weekCount; w++) {
+      const cells = []
+      let label = ''
+
+      for (let d = 0; d < 7; d++) {
+        const date = new Date(
+          gridStart.getFullYear(),
+          gridStart.getMonth(),
+          gridStart.getDate() + w * 7 + d
+        )
+        const inBlock = date.getFullYear() === y &&
+          date.getTime() >= start.getTime() &&
+          date.getTime() <= end.getTime()
+
+        if (inBlock && date.getMonth() !== lastMonth) {
+          lastMonth = date.getMonth()
+          if (!label) label = `${lastMonth + 1}月`
+        }
+
+        const key = inBlock
+          ? `${y}-${pad2(date.getMonth() + 1)}-${pad2(date.getDate())}`
+          : `pad-${startMonth}-${w}-${d}`
+        const v = inBlock ? (dayData && dayData[key]) || null : null
+        const expense = Number(v && v.expense) || 0
+
+        cells.push({
+          key,
+          expense,
+          count: Number(v && v.count) || 0,
+          level: inBlock ? heatLevelOf(expense, thresholds) : 0,
+          inBlock
+        })
       }
 
-      const key = inYear
-        ? `${y}-${pad2(date.getMonth() + 1)}-${pad2(date.getDate())}`
-        : `out-${w}-${d}`
-      const v = inYear ? (dayData && dayData[key]) || null : null
-      const expense = Number(v && v.expense) || 0
-
-      cells.push({
-        key,
-        day: inYear ? date.getDate() : 0,
-        expense,
-        count: Number(v && v.count) || 0,
-        /*
-         * 去年补齐的格子和今年未来日期都不着色：
-         * 前者会让「2026 年」的图里出现 2025-12 的支出，后者是还没发生的日子。
-         */
-        level: (inYear && !future) ? heatLevelOf(expense, thresholds) : 0,
-        inYear,
-        future
-      })
+      weeks.push({ label, cells })
     }
 
-    weeks.push({ label, cells })
+    return { weeks }
   }
 
-  return weeks
+  const makeBlock = (key, label, half) => ({ key, label, weeks: half.weeks })
+
+  if (y === nowY) {
+    const currentMonth = today.getMonth() + 1
+    if (currentMonth <= 6) {
+      // 上半年还没过完 → 下半年根本不显示
+      return [makeBlock('h1', '1-6月', buildHalf(0))]
+    }
+    // 当前在下半年 → 7~12 在上、1~6 在下
+    return [
+      makeBlock('h2', '7-12月', buildHalf(6)),
+      makeBlock('h1', '1-6月', buildHalf(0))
+    ]
+  }
+
+  return [
+    makeBlock('h1', '1-6月', buildHalf(0)),
+    makeBlock('h2', '7-12月', buildHalf(6))
+  ]
 }
 
 /** 某一年按日汇总里的支出总额（分） */
