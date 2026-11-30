@@ -44,7 +44,7 @@
  *   scripts/test-version.mjs 会核对：
  *     manifest.json 是否同步、次版本号是否等于 SCHEMA_VERSION。
  */
-export const APP_VERSION = '1.26.0'
+export const APP_VERSION = '1.26.1'
 
 /**
  * 三段式版本号（兜底补零）
@@ -167,6 +167,25 @@ export const APP_VERSION_LABEL = `v${APP_VERSION}`
  *   日志是写给用户看的（「修复了…」）。
  */
 export const RELEASES = [
+  {
+    version: '1.26.1',
+    date: '2026-11-30',
+    schemaVersion: 26,
+    sections: [
+      {
+        title: '优化',
+        items: [
+          '统计页热力图去掉右上角「全年」，年份切换移到右上角'
+        ]
+      },
+      {
+        title: '修复',
+        items: [
+          '编辑 / 删除流水后，同一账户后续流水的余额不更新；现在所有余额变动都会重算每条流水的余额'
+        ]
+      }
+    ]
+  },
   {
     version: '1.26.0',
     date: '2026-11-30',
