@@ -56,7 +56,7 @@ import {
   REIMBURSE_CATEGORY_NAMES,
   SYSTEM_PRESET_GROUP_NAMES
 } from './db/schema.js'
-import { getAccount, recalcBalance, writeTodaySnapshot } from './account.js'
+import { getAccount, recalcBalance, writeTodaySnapshot, refreshBalanceSnapshots } from './account.js'
 
 /** 报销状态常量 */
 export const REIMBURSE_STATUS = {
@@ -595,23 +595,11 @@ export async function reimburseTxns(input) {
     await writeTodaySnapshot(input.accountId)
 
     /*
-     * ★ 给「报销到账」写余额快照（v26）★
-     *   这一笔是真实入账（会改变余额），又出现在首页 / 全部交易里，
-     *   不写快照的话只有它这一行没有小灰字余额。
-     *   差额行（坏账/盈余）是结算调整、不改变余额，列表里本来就隐藏，
-     *   不需要快照。
+     * ★ 到账这一笔会改变账户余额，整条时间线一起重算 ★
+     *   不能只写「报销到账」这一行：它后面所有流水的余额都会平移。
+     *   差额行（坏账/盈余）是结算调整、不改变余额，刷新时会被排除。
      */
-    try {
-      const accRow = await queryOne('SELECT balance_cents FROM account WHERE id = ?', [input.accountId])
-      if (accRow) {
-        await execute(
-          'UPDATE txn SET balance_after_cents = ? WHERE id = ?',
-          [Number(accRow.balance_cents) || 0, incomeId]
-        )
-      }
-    } catch (e) {
-      console.warn('[reimburse] 到账流水余额快照失败:', e && e.message)
-    }
+    await refreshBalanceSnapshots(input.accountId)
 
     return { incomeCents: totalCents, badDebtCents, surplusCents, incomeId, batchId }
   })
@@ -742,7 +730,11 @@ export async function voidReimburseBatch(batchId) {
       if (r.to_account_id) touched.add(r.to_account_id)
     }
     for (const id of touched) {
-      if (id) await recalcBalance(id)
+      if (id) {
+        await recalcBalance(id)
+        // 撤销报销后，到账账户后续流水的余额都会平移
+        await refreshBalanceSnapshots(id)
+      }
     }
     if (accountId) await writeTodaySnapshot(accountId)
   })

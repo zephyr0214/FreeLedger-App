@@ -741,7 +741,11 @@ export async function updateAccount(id, patch) {
       await replaceComboMembers(id, patch.member_ids)
     }
 
-    if (needRecalc) await recalcBalance(id)
+    if (needRecalc) {
+      await recalcBalance(id)
+      // 期初余额变了 → 该账户所有流水的「交易后余额」也要跟着变
+      await refreshBalanceSnapshots(id)
+    }
     // 组合账户不写快照（没有余额，写了会在趋势图出现 0 元点）
     if (!willBeCombo) await writeTodaySnapshot(id)
   })
@@ -831,22 +835,10 @@ export async function adjustAccountBalance(accountId, targetCents, opts = {}) {
     await recalcBalance(accountId)
     await writeTodaySnapshot(accountId)
     /*
-     * ★ 对账流水也要写余额快照（v26）★
-     *   这一行会出现在首页 / 全部交易的列表里；
-     *   其他流水都有小灰字余额，唯独它空着会显得像漏了数据。
-     *   直接写库而不 import transaction.js 的 helper：
-     *   transaction.js 已经 import 本文件，反向 import 会成环。
+     * ★ 对账流水也会改变余额，整条时间线的快照都要跟着更新 ★
+     *   不能只写这一行：后面所有流水的余额都会因为这笔对账而平移。
      */
-    try {
-      await execute(
-        `UPDATE txn SET balance_after_cents =
-           (SELECT balance_cents FROM account WHERE id = ?)
-         WHERE id = ?`,
-        [accountId, txnId]
-      )
-    } catch (e) {
-      console.warn('[account] 对账流水余额快照失败:', e && e.message)
-    }
+    await refreshBalanceSnapshots(accountId)
   })
 
   return { changed: true, delta, txnId }
@@ -915,6 +907,12 @@ export async function setAccountBalanceDirect(accountId, targetCents) {
     ])
     await recalcBalance(accountId)
     await writeTodaySnapshot(accountId)
+    /*
+     * ★ 这里刻意不调用 refreshBalanceSnapshots ★
+     *   「修改当前余额」是用户主动修正账户现状，不产生流水；
+     *   按约定历史流水的余额保持原样（下一个版本起新流水才按新余额记）。
+     *   这是所有改余额操作里唯一的例外，其它路径都会刷新整条时间线。
+     */
   })
 
   return { changed: true, delta }
@@ -972,6 +970,104 @@ export async function recalcBalance(accountId) {
 }
 
 /**
+ * 重算某个账户所有流水的「交易后余额」快照（v26）
+ *
+ * ★ 为什么需要它（用户反馈）★
+ *   以前只有刚写入的那一行会回填快照，后续流水保持旧值：
+ *     改一笔旧交易的金额 / 账户 / 日期后，账户余额变了，
+ *     但同一账户后面每一行显示的还是改之前的余额。
+ *   现在凡是会改变余额的操作（新增 / 编辑 / 删除 / 恢复 / 对账 /
+ *   报销到账 / 导入后重算）都在重算账户余额之后调用这里，
+ *   把该账户整条时间线的 balance_after_cents / to_balance_after_cents
+ *   全部重算一遍。
+ *
+ * ★ 唯一的例外：setAccountBalanceDirect（修改当前余额）★
+ *   那个入口只改期初余额、不产生流水，按产品约定历史余额保持原样，
+ *   所以它**不调用**本函数（见该函数的注释）。
+ *
+ * ★ 口径与迁移 v26 / recalcBalance 一致 ★
+ *   · 六类结算差额不计余额，直接排除；
+ *   · 按 occurred_at + created_at 升序累计；
+ *   · 转账在当前账户作为转出方时写 balance_after_cents，
+ *     作为转入方时写 to_balance_after_cents。
+ *
+ * @param {string} accountId
+ * @returns {Promise<void>}
+ */
+export async function refreshBalanceSnapshots(accountId) {
+  if (!accountId) return
+  try {
+    const acc = await queryOne(
+      'SELECT type, initial_balance_cents FROM account WHERE id = ?',
+      [accountId]
+    )
+    if (!acc) return
+    // 组合账户没有余额，也不该有快照
+    if (isComboType(acc.type)) return
+
+    const rows = await query(
+      `SELECT t.id, t.account_id, t.to_account_id, t.type, t.amount_cents
+         FROM txn t
+        WHERE t.deleted_at IS NULL
+          AND (t.account_id = ? OR t.to_account_id = ?)
+          AND ${notSettlementAdjustmentSql('t')}
+        ORDER BY t.occurred_at ASC, t.created_at ASC`,
+      [accountId, accountId]
+    )
+
+    let running = Number(acc.initial_balance_cents) || 0
+    const sourceRows = []
+    const targetRows = []
+
+    for (const r of rows) {
+      const amount = Math.abs(Number(r.amount_cents)) || 0
+      if (r.account_id === accountId) {
+        /* 转出方：支出 / 转账减少，收入增加 */
+        if (r.type === 'expense' || r.type === 'transfer') running -= amount
+        else if (r.type === 'income') running += amount
+        sourceRows.push({ id: r.id, value: running })
+      } else if (r.to_account_id === accountId && r.type === 'transfer') {
+        /* 转入方：只影响 to_balance_after_cents */
+        running += amount
+        targetRows.push({ id: r.id, value: running })
+      }
+    }
+
+    await flushSnapshotColumn('balance_after_cents', sourceRows)
+    await flushSnapshotColumn('to_balance_after_cents', targetRows)
+  } catch (e) {
+    /*
+     * 快照只是列表里的小灰字，写失败不能回滚记账主流程；
+     * 老库还没补列时这里会报 no such column，开库自检会处理。
+     */
+    console.warn('[account] 重算流水余额快照失败:', e && e.message)
+  }
+}
+
+/**
+ * 批量写回一列快照。
+ *
+ * CASE id WHEN ... THEN ... 用参数绑定，避免拼接余额数字；
+ * 每批 200 条，避免 SQL 太长。
+ */
+async function flushSnapshotColumn(column, items) {
+  const CHUNK = 200
+  for (let i = 0; i < items.length; i += CHUNK) {
+    const chunk = items.slice(i, i + CHUNK)
+    if (chunk.length === 0) continue
+    const when = chunk.map(() => 'WHEN ? THEN ?').join(' ')
+    const ids = chunk.map((x) => x.id)
+    const params = []
+    chunk.forEach((x) => params.push(x.id, x.value))
+    await execute(
+      `UPDATE txn SET ${column} = CASE id ${when} END
+        WHERE id IN (${ids.map(() => '?').join(',')})`,
+      [...params, ...ids]
+    )
+  }
+}
+
+/**
  * 重算所有账户。
  *
  * ★ 只保留给「备份恢复」用 ★
@@ -990,6 +1086,8 @@ export async function recalcAllBalances() {
   await transaction(async () => {
     for (const acc of real) {
       await recalcBalance(acc.id)
+      // 导入 / 恢复备份后，连每行流水的余额快照一起对齐
+      await refreshBalanceSnapshots(acc.id)
     }
   })
   return real.length
@@ -1157,6 +1255,8 @@ export async function deleteAccount(id) {
     for (const cid of counterpartIds) {
       await recalcBalance(cid)
       await writeTodaySnapshot(cid)
+      // 账户被摘掉后，对方账户后续流水的余额会变化
+      await refreshBalanceSnapshots(cid)
     }
   })
 

@@ -12,7 +12,8 @@ import { query, queryOne, execute, transaction } from './db/index.js'
 import { prefixedId } from '../utils/id.js'
 import { makeDateKeys, toDayKey, toMonthKey, monthRange } from '../utils/date.js'
 import {
-  recalcBalance, writeTodaySnapshot, isComboType, listComboMembers, getAccount
+  recalcBalance, writeTodaySnapshot, isComboType, listComboMembers, getAccount,
+  refreshBalanceSnapshots
 } from './account.js'
 import { resolveComboAccount } from '../utils/combo.js'
 import { notSettlementAdjustmentSql } from './txnFilter.js'
@@ -31,54 +32,6 @@ import { isSystemPresetName } from './category.js'
 
 /** 用于「最近交易」等场景的最大返回数 */
 const MAX_PAGE_SIZE = 500
-
-/**
- * 把「这笔之后的账户余额」写进流水（v26）。
- *
- * ★ 为什么单独一个函数 ★
- *   create / update 两个路径都要在余额重算之后立刻回填，
- *   而且都必须容错：老库/测试库可能还没有 balance_after_cents 列，
- *   写失败不能阻断记账主流程（只是少一个小灰字）。
- *
- * ★ 转账要写两个余额 ★
- *   一笔转账在转出账户里显示「转出后余额」，在转入账户里显示「转入后余额」。
- *   所以除了 balance_after_cents（转出方），还要查一下 to_account_id 的余额
- *   写进 to_balance_after_cents。非转账这两列语义一致，to 列留 null。
- */
-async function snapshotBalanceAfter(txnId, accountId) {
-  if (!txnId || !accountId) return
-  try {
-    const row = await queryOne('SELECT balance_cents FROM account WHERE id = ?', [accountId])
-    if (!row) return
-    const balance = Number(row.balance_cents) || 0
-
-    let toBalance = null
-    const t = await queryOne('SELECT type, to_account_id FROM txn WHERE id = ?', [txnId])
-    if (t && t.type === 'transfer' && t.to_account_id) {
-      const toRow = await queryOne('SELECT balance_cents FROM account WHERE id = ?', [t.to_account_id])
-      if (toRow) toBalance = Number(toRow.balance_cents) || 0
-    }
-
-    try {
-      await execute(
-        'UPDATE txn SET balance_after_cents = ?, to_balance_after_cents = ? WHERE id = ?',
-        [balance, toBalance, txnId]
-      )
-    } catch (e) {
-      /*
-       * ★ 第二列还不存在时退回单列写入 ★
-       *   真机出现过「库已升到 v26、但只加了第一列」的半成品库：
-       *   开库自检会补齐（见 api/db/index.js ensureTxnBalanceColumns），
-       *   但万一补列失败，也不能让整行余额都没有 ——
-       *   至少把转出端写进去，转账右端暂时空着。
-       */
-      if (!/no such column/i.test(String(e && e.message))) throw e
-      await execute('UPDATE txn SET balance_after_cents = ? WHERE id = ?', [balance, txnId])
-    }
-  } catch (e) {
-    console.warn('[txn] 写入余额快照失败:', e && e.message)
-  }
-}
 
 /* ------------------------------------------------------------------ 查询 */
 
@@ -1014,11 +967,15 @@ export async function createTransaction(input) {
     await writeTodaySnapshot(finalAccountId)
 
     /*
-     * ★ 记录「这笔之后的账户余额」★
-     *   流水行右下角的小灰字读的是它；直接改账户余额时历史不被改写。
-     *   重算之后再读，拿到的就是包含本笔的余额。
+     * ★ 重算整条时间线的「交易后余额」★
+     *   新流水插入后，同一账户后面所有行的余额都会平移；
+     *   只写本行的话，后面每一行显示的还是插入前的旧余额。
+     *   转账两端各算一遍（转入端只更新 to_balance_after_cents）。
      */
-    await snapshotBalanceAfter(id, finalAccountId)
+    await refreshBalanceSnapshots(finalAccountId)
+    if (input.type === 'transfer' && input.to_account_id) {
+      await refreshBalanceSnapshots(input.to_account_id)
+    }
   })
 
   // 组合余额不足时的提示交给调用方展示（不阻断记账）
@@ -1182,16 +1139,12 @@ export async function updateTransaction(id, patch) {
     for (const accId of affected) {
       await recalcBalance(accId)
       await writeTodaySnapshot(accId)
+      /*
+       * 金额 / 账户 / 日期改了，受影响账户后面所有流水的余额都会变；
+       * 逐个账户把整条时间线的快照重算一遍。
+       */
+      await refreshBalanceSnapshots(accId)
     }
-
-    /*
-     * ★ 编辑后更新本行的余额快照 ★
-     *   金额/日期/账户改了，这一笔之后的余额自然要变。
-     *   后续流水不在事务里级联改（历史快照的语义是「写时记录」，
-     *   用户明确要求直接改余额时历史不动；金额编辑属于极少数场景，
-     *   保持写时记录比全表重算更符合预期）。
-     */
-    await snapshotBalanceAfter(id, finalAccountId)
   })
 
   return getTransaction(id)
@@ -1409,6 +1362,7 @@ export async function deleteTransaction(id) {
       if (reimbursePlan.arrivalAccountId && reimbursePlan.arrivalAccountId !== existing.account_id) {
         await recalcBalance(reimbursePlan.arrivalAccountId)
         await writeTodaySnapshot(reimbursePlan.arrivalAccountId)
+        await refreshBalanceSnapshots(reimbursePlan.arrivalAccountId)
       }
     }
 
@@ -1420,12 +1374,16 @@ export async function deleteTransaction(id) {
       if (!acc || acc === existing.account_id || acc === existing.to_account_id) continue
       await recalcBalance(acc)
       await writeTodaySnapshot(acc)
+      await refreshBalanceSnapshots(acc)
     }
 
     await recalcBalance(existing.account_id)
     if (existing.to_account_id) await recalcBalance(existing.to_account_id)
     await writeTodaySnapshot(existing.account_id)
     if (existing.to_account_id) await writeTodaySnapshot(existing.to_account_id)
+    // 删掉一行后，同一账户后面的余额都会平移
+    await refreshBalanceSnapshots(existing.account_id)
+    if (existing.to_account_id) await refreshBalanceSnapshots(existing.to_account_id)
   })
 
   /*
@@ -1568,6 +1526,8 @@ export async function restoreTransaction(id) {
 
     for (const accId of touchedAccounts) {
       await recalcBalance(accId)
+      // 恢复一行后，同一账户后面的余额都会平移
+      await refreshBalanceSnapshots(accId)
     }
   })
   return true

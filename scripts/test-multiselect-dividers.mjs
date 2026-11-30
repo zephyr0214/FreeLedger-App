@@ -203,19 +203,36 @@ console.log('=== 流水余额快照（v26）===')
   check('自检缺列时重跑 v26', /await migrateTxnBalanceAfter\(\)/.test(db), true)
 
   const txn = read('api/transaction.js')
-  check('创建后写余额快照', /await snapshotBalanceAfter\(id, finalAccountId\)/.test(txn), true)
-  check('编辑后写余额快照', /await snapshotBalanceAfter\(id, finalAccountId\)/.test(txn), true)
+  check('创建后刷新整条时间线', /await refreshBalanceSnapshots\(finalAccountId\)/.test(txn), true)
+  check('转账转入端也刷新', /refreshBalanceSnapshots\(input\.to_account_id\)/.test(txn), true)
+  check('编辑后逐账户刷新', /await refreshBalanceSnapshots\(accId\)/.test(txn), true)
+  check('删除后刷新', /refreshBalanceSnapshots\(existing\.account_id\)/.test(txn), true)
+  check('恢复后刷新', /refreshBalanceSnapshots\(accId\)/.test(txn), true)
   check('normalize 输出余额字段', /balance_after_cents:/.test(txn), true)
   check('normalize 输出转入端余额', /to_balance_after_cents:/.test(txn), true)
-  check('快照同时写两列', /SET balance_after_cents = \?, to_balance_after_cents = \?/.test(txn), true)
-  check('快照会查转入账户', /t\.type === 'transfer' && t\.to_account_id/.test(txn), true)
-  check('缺列时退回单列快照', /UPDATE txn SET balance_after_cents = \? WHERE id = \?/.test(txn), true)
 
   const account = read('api/account.js')
-  check('对账流水也写余额快照', /UPDATE txn SET balance_after_cents =/.test(account), true)
+  check('账户层提供刷新函数', /export async function refreshBalanceSnapshots/.test(account), true)
+  check('刷新转出端列', /flushSnapshotColumn\('balance_after_cents'/.test(account), true)
+  check('刷新转入端列', /flushSnapshotColumn\('to_balance_after_cents'/.test(account), true)
+  check('转账转入端用 to 列',
+    /r\.to_account_id === accountId && r\.type === 'transfer'/.test(account), true)
+  check('结算差额不计入快照', /notSettlementAdjustmentSql\('t'\)/.test(account), true)
+  check('对账后刷新快照', /await refreshBalanceSnapshots\(accountId\)/.test(account), true)
+  check('导入重算也刷新快照', /await refreshBalanceSnapshots\(acc\.id\)/.test(account), true)
+
+  /*
+   * ★ 唯一例外：「修改当前余额」不改历史快照 ★
+   *   从 setAccountBalanceDirect 定义截到下一个导出，确认里面没有刷新调用。
+   */
+  const directStart = account.indexOf('export async function setAccountBalanceDirect')
+  const directEnd = account.indexOf('export async function recalcBalance', directStart)
+  const directBody = directStart >= 0 ? account.slice(directStart, directEnd) : ''
+  check('找到直接改余额函数', directBody.length > 0, true)
+  check('直接改余额不刷新历史快照', /await refreshBalanceSnapshots\(/.test(directBody), false)
 
   const reimburse = read('api/reimburse.js')
-  check('报销到账写余额快照', /UPDATE txn SET balance_after_cents =/.test(reimburse), true)
+  check('报销到账刷新快照', /refreshBalanceSnapshots\(input\.accountId\)/.test(reimburse), true)
 
   const backup = read('api/backup.js')
   check('导入带余额快照', /balance_after_cents/.test(backup), true)
