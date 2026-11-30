@@ -100,13 +100,13 @@ export const DONUT_LABEL = {
   fontSize: 10,
   /** 占比低于这个值就不标注（用户要求：低于 1% 不显示） */
   minPct: 1,
-  /** 名称最多保留几个字，超出用省略号 */
-  maxNameLen: 5,
   /** 标签可用的竖向范围（留出上下边距，别贴 viewBox 边） */
   minY: 12,
   maxY: 168,
   /** 引导线端点与文字之间留的空隙 */
-  gap: 4
+  gap: 4,
+  /** 文字距离 viewBox 左右边缘的安全边距 */
+  edgePadding: 2
 }
 
 /**
@@ -124,11 +124,54 @@ function escapeXml(s) {
     .replace(/"/g, '&quot;')
 }
 
-/** 名称超长时截断并补省略号 */
-function clipName(name) {
-  const s = String(name || '')
-  if (s.length <= DONUT_LABEL.maxNameLen) return s
-  return `${s.slice(0, DONUT_LABEL.maxNameLen - 1)}…`
+/** 近似字宽：空格很窄，英文/数字按 0.55 个字号，中文按 1 个字号 */
+function charWidth(ch, fontSize) {
+  if (ch === ' ') return fontSize * 0.3
+  return /[\x00-\xff]/.test(ch) ? fontSize * 0.55 : fontSize
+}
+
+function measureText(s, fontSize) {
+  let w = 0
+  for (const ch of String(s)) w += charWidth(ch, fontSize)
+  return w
+}
+
+/**
+ * 按「实际可用宽度」截断标签，超出部分在**末尾**用「…」省略。
+ *
+ * ★ 为什么不能只按字数截 ★
+ *   右列从 226 开始、左列到 74 结束，各自只有约 72 个 viewBox 单位；
+ *   「水电燃气费 12.3%」这种名字 + 占比一旦超出，
+ *   SVG 会直接在 viewBox 边缘把文字裁掉 —— 左列左边被切、右列右边被切，
+ *   用户看到的就像是「名字两边都被截断」。
+ *   改成先算「占比 + 空格 + …」占多宽，再把名字按剩余宽度截，
+ *   保证整段文字一定落在画布内，而且省略号永远在名字末尾。
+ *
+ * @param {string} name 分类名
+ * @param {string} pctText 占比文本（如 '12.3%'）
+ * @param {number} maxWidth 这一列可用的横向宽度（viewBox 单位）
+ * @param {number} fontSize 字号
+ * @returns {string} 可直接放进 <text> 的完整标签
+ */
+function fitLabel(name, pctText, maxWidth, fontSize) {
+  const raw = String(name || '')
+  const pct = String(pctText || '')
+  const full = `${raw} ${pct}`.trim()
+  if (measureText(full, fontSize) <= maxWidth) return full
+
+  const ell = '…'
+  const reserve = measureText(` ${pct}`, fontSize) + measureText(ell, fontSize)
+  let out = ''
+  let used = 0
+  for (const ch of raw) {
+    const w = charWidth(ch, fontSize)
+    if (used + w + reserve > maxWidth) break
+    out += ch
+    used += w
+  }
+  // 名字连一个字都放不下时只保留占比，绝不把占比也裁掉
+  if (!out) return pct
+  return `${out}${ell} ${pct}`
 }
 
 /**
@@ -219,13 +262,26 @@ function layoutLabels(sectors, g) {
     [left, 'end', L.colLeftX]
   ]) {
     const ys = stackColumn(items)
+    /*
+     * 这一列文字可用宽度（viewBox 是 300 宽）：
+     *   右列从 colRightX 写到右边缘；左列从左边距写到 colLeftX。
+     *   名字按这个宽度截断，保证省略号后整段文字仍在画布内。
+     */
+    const maxWidth = anchor === 'start'
+      ? 300 - L.colRightX - L.edgePadding
+      : L.colLeftX - L.edgePadding
     items.forEach((it, i) => {
       const y = ys[i]
       out.push({
         p1: it.p1,
         // 直线终点：标签行（水平方向与文字留 gap）
         p2: { x: it.toX, y },
-        text: `${escapeXml(clipName(it.sector.name))} ${it.sector.pct}%`,
+        text: escapeXml(fitLabel(
+          it.sector.name,
+          `${it.sector.pct}%`,
+          maxWidth,
+          L.fontSize
+        )),
         x: textX,
         y,
         anchor

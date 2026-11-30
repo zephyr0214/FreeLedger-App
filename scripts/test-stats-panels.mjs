@@ -545,6 +545,17 @@ check(
   true
 )
 
+/* ============================== 平均值：列名只在表头 */
+
+{
+  check('平均值有表头行', /class="cat-avg-head"/.test(statsPageSrc), true)
+  check('表头写日均 / 笔均', /class="cat-avg-col">日均/.test(statsPageSrc) && /class="cat-avg-col">笔均/.test(statsPageSrc), true)
+  check('行内不再重复日均标签', /cat-avg-label/.test(statsPageSrc), false)
+  check('行内两列数字', /class="cat-avg-cell"/.test(statsPageSrc), true)
+  check('列宽固定 150rpx', /\.cat-avg-cell \{[^}]*width: 150rpx/.test(statsPageSrc), true)
+  check('表头与行共用列宽', /\.cat-avg-col \{[^}]*width: 150rpx/.test(statsPageSrc), true)
+}
+
 /* ==================================== 输出 */
 
 console.log(`\n=== 结果: ${pass} 通过 / ${fail} 失败 ===`)

@@ -115,6 +115,23 @@ const items = [
   check('起始角为 11 点钟（330°）', DONUT_GEOM.startDeg, 330)
 }
 
+console.log('=== 标签放不下：末尾省略，不两边截断 ===')
+
+{
+  const svg = buildDonutSvg([
+    { name: '特别特别特别长的分类名称', amount: 8000, color: '#1E88E5' },
+    { name: '短名', amount: 2000, color: '#FB8C00' }
+  ], { total: 10000 })
+
+  const labels = [...svg.matchAll(/<text[^>]*>([^<]+)<\/text>/g)].map((m) => m[1])
+  const long = labels.find((t) => t.includes('…'))
+
+  check('长名字出现省略号', !!long, true)
+  check('省略号在名称末尾（百分号前）', /…\s\d+(\.\d+)?%$/.test(long || ''), true)
+  check('不显示完整长名字', labels.some((t) => t.includes('特别特别特别长的分类名称')), false)
+  check('短名字不省略', labels.some((t) => /^短名\s\d/.test(t)), true)
+}
+
 {
   /*
    * ★ 两列对齐 + 竖向间距 + 不越界 ★

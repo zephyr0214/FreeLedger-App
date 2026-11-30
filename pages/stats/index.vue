@@ -642,27 +642,36 @@
 
         <!-- 各分类的平均值 -->
         <text class="pie-title">各分类平均</text>
+        <!--
+          ★ 列名放在表头（用户要求）★
+            「日均 / 笔均」只在上方出现一次，下面的每一行只显示数字，
+            不再每行重复两个小标签；名字列也因此多出一截可用宽度。
+        -->
+        <view v-if="categoryAverages.length > 0" class="cat-avg-head">
+          <text class="cat-avg-head-name">分类</text>
+          <view class="cat-avg-values">
+            <text class="cat-avg-col">日均</text>
+            <text class="cat-avg-col">笔均</text>
+          </view>
+        </view>
         <view v-if="categoryAverages.length === 0" class="card-empty">
           <text class="empty-text">{{ rangeLabel }}暂无数据</text>
         </view>
         <view v-else class="simple-list">
           <!--
             ★ 紧凑一行 ★
-              去掉「笔数」和「所属一级分类」，
-              右侧「日均 + 笔均」同一行显示，不显示金额。
+              表头已经写明「日均 / 笔均」，行内只保留两个数字金额。
               一级/二级两种模式长得一样，只是数据层级不同。
           -->
           <view v-for="c in categoryAverages" :key="c.id" class="simple-item cat-avg-item">
             <view class="rank-dot" :style="{ backgroundColor: c.color }" />
             <text class="simple-name">{{ c.name }}</text>
-            <!-- 右侧：日均 + 笔均 同一行（小标签 + 数值并排），不显示金额 -->
+            <!-- 右侧：日均 + 笔均 两列数字，与表头对齐 -->
             <view class="cat-avg-values">
-              <view class="cat-avg-value">
-                <text class="cat-avg-label">日均</text>
+              <view class="cat-avg-cell">
                 <MoneyText :cents="c.avgPerDay" :type="averageStatType" :size="26" />
               </view>
-              <view class="cat-avg-value">
-                <text class="cat-avg-label">笔均</text>
+              <view class="cat-avg-cell">
                 <MoneyText :cents="c.avgPerTxn" :type="averageStatType" :size="26" />
               </view>
             </view>
@@ -2890,45 +2899,56 @@ export default {
 }
 
 /*
- * 右侧：日均、笔均横向并排（小标签 + 数值在同一行）
+ * 右侧：日均、笔均两列数字
  *
- * ★ 两列都定宽并左对齐（用户本轮第 1 条）★
- *   用户原话：「统计页面平均值的日均和笔均要左对齐」。
- *   这两列原来是 flex-shrink:0、宽度跟着内容走 ——
- *   有的分类是「¥12.30」、有的是「¥1,234.56」，
- *   于是每一行的「日均」「笔均」小标签左右来回漂，
- *   上下几十行看起来就是一团乱。
- *   现在给列定宽：标签吃 56rpx、金额吃 150rpx，列内左对齐，
- *   整个列表天然成两根竖线。金额再长也只是在本列内右溢（不会顶到隔壁列）。
+ * ★ 列名只出现在表头 ★
+ *   以前每行都是「日均 ¥x 笔均 ¥y」，两个小标签在几十行里重复几十遍；
+ *   现在表头写一次，行内只留数字，名字列可以多占一截宽度。
+ * ★ 两列定宽 ★
+ *   不管金额几位，同一列的数字左边缘都对齐，整张列表成两根竖线。
  */
 .cat-avg-values {
   display: flex;
   flex-direction: row;
   align-items: baseline;
-  gap: 20rpx;
+  gap: 24rpx;
   flex-shrink: 0;
 }
 
-/* 单个值：小标签 + 数值 */
-.cat-avg-value {
+/* 表头行：与下面的行共用同一套列宽和间距 */
+.cat-avg-head {
   display: flex;
-  align-items: baseline;
-  gap: 4rpx;
-  flex-shrink: 0;
-  text-align: left;
+  align-items: center;
+  gap: 14rpx;
+  padding: 0 0 10rpx 28rpx;
 }
 
-.cat-avg-label {
+.cat-avg-head-name {
+  flex: 1;
+  min-width: 0;
   font-size: 20rpx;
   color: var(--app-text-3);
-  width: 44rpx;
+}
+
+.cat-avg-col {
+  width: 150rpx;
   flex-shrink: 0;
+  font-size: 20rpx;
+  color: var(--app-text-3);
   text-align: left;
+}
+
+/* 单个数值列 */
+.cat-avg-cell {
+  width: 150rpx;
+  flex-shrink: 0;
+  display: flex;
+  align-items: baseline;
 }
 
 /* 数值列定宽：不管金额几位，两列的左边缘都对齐 */
-.cat-avg-value :deep(.money-text) {
-  width: 150rpx;
+.cat-avg-cell :deep(.money-text) {
+  width: 100%;
   text-align: left;
 }
 
