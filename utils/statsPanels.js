@@ -21,16 +21,19 @@
  */
 
 /**
- * 统计页的 7 个面板。
+ * 统计页的 10 个面板。
  *
- * editable 的含义是「这个面板右方有可展开的设置区」，
- * 目前只有恩格尔系数有（手动选哪些支出分类算食品）。
+ * editable 的含义是「这个面板右方有可展开的设置区」：
+ *   · 恩格尔系数：手选哪些支出分类算食品；
+ *   · 分类统计 / 账户统计：选择环形图或矩形树图。
  * 其它面板没有可配置项，就不显示展开箭头 ——
  * 点开一个空设置区比没有箭头更让人困惑。
+ *
+ * chart: true 表示这个面板支持「图表样式」配置（环形图 / 矩形树图）。
  */
 export const STATS_PANEL_DEFS = [
-  { key: 'category',   name: '分类统计',       desc: '哪些分类花得最多',        editable: false },
-  { key: 'account',    name: '账户统计',       desc: '钱从哪出、进到哪',        editable: false },
+  { key: 'category',   name: '分类统计',       desc: '哪些分类花得最多',        editable: true,  chart: true },
+  { key: 'account',    name: '账户统计',       desc: '钱从哪出、进到哪',        editable: true,  chart: true },
   { key: 'trend',      name: '趋势',           desc: '按天 / 按月的支出走势',   editable: false },
   { key: 'comparison', name: '同比变化',       desc: '与去年同期对比',          editable: false },
   { key: 'mom',        name: '环比变化',       desc: '与上一周期对比',          editable: false },
@@ -40,6 +43,15 @@ export const STATS_PANEL_DEFS = [
   { key: 'average',    name: '平均值',         desc: '日均 / 笔均与各分类均值', editable: false },
   { key: 'top',        name: '最高的 10 笔消费', desc: '这段时间最大的几笔',    editable: false }
 ]
+
+/** 可配置图表样式的面板 key */
+const CHART_PANEL_KEYS = ['category', 'account']
+
+/** 支持的图表样式 */
+export const CHART_MODES = ['donut', 'treemap']
+
+/** 默认图表样式：保持老用户观感不变 */
+export const DEFAULT_CHART_MODE = 'donut'
 
 /** 默认顺序：与统计页原本的渲染顺序一致（老用户升级后观感不变） */
 export const DEFAULT_PANEL_ORDER = STATS_PANEL_DEFS.map((d) => d.key)
@@ -75,10 +87,13 @@ export function getStatsPanelDef(key) {
  *      ★ 为什么追加在尾部而不是插回默认位置 ★
  *        用户已经手动排过序了，插回中间会把他排好的顺序整体打乱；
  *        排到末尾至少不打乱既有顺序，用户想要再自己挪上去。
- *   5. hidden 里只保留合法 key，并且去重。
+ *   5. hidden 里只保留合法 key，并且去重；
+ *   6. charts 只接受 category / account 两个键、值只能是 donut / treemap，
+ *      缺省 / 脏值一律回落 donut（老用户升级后观感不变）。
  *
  * @param {any} raw setting 里读出来的原始值
- * @returns {{order:string[], hidden:string[]}} 全新的对象（不共享引用，可安全改动）
+ * @returns {{order:string[], hidden:string[], charts:{category:string, account:string}}}
+ *   全新的对象（不共享引用，可安全改动）
  */
 export function normalizeStatsPanels(raw) {
   const src = raw && typeof raw === 'object' && !Array.isArray(raw) ? raw : {}
@@ -105,7 +120,16 @@ export function normalizeStatsPanels(raw) {
     hidden.push(key)
   }
 
-  return { order, hidden }
+  const rawCharts = src.charts && typeof src.charts === 'object' && !Array.isArray(src.charts)
+    ? src.charts
+    : {}
+  const charts = {}
+  for (const key of CHART_PANEL_KEYS) {
+    const mode = rawCharts[key]
+    charts[key] = CHART_MODES.includes(mode) ? mode : DEFAULT_CHART_MODE
+  }
+
+  return { order, hidden, charts }
 }
 
 /**
@@ -214,5 +238,36 @@ export function toggleStatPanel(raw, key, visible) {
     if (!arr.includes(key)) arr.push(key)
   }
   state.hidden = arr
+  return state
+}
+
+/**
+ * 读某个面板当前的图表样式（环形图 / 矩形树图）。
+ *
+ * 只有分类统计、账户统计支持；其他 key 返回默认值，
+ * 调用方（统计页 / 组件管理页）不用自己判空。
+ *
+ * @param {any} raw setting 里的 statsPanels
+ * @param {string} key 面板 key
+ * @returns {'donut'|'treemap'}
+ */
+export function chartModeOf(raw, key) {
+  const { charts } = normalizeStatsPanels(raw)
+  return charts[key] || DEFAULT_CHART_MODE
+}
+
+/**
+ * 设置某个面板的图表样式。
+ *
+ * @param {any} raw setting 里的 statsPanels
+ * @param {string} key 面板 key（目前只接受 category / account）
+ * @param {'donut'|'treemap'} mode
+ * @returns {{order:string[], hidden:string[], charts:object}} 新对象；非法入参原样返回
+ */
+export function setPanelChart(raw, key, mode) {
+  const state = normalizeStatsPanels(raw)
+  if (!CHART_PANEL_KEYS.includes(key)) return state
+  if (!CHART_MODES.includes(mode)) return state
+  state.charts[key] = mode
   return state
 }

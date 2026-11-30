@@ -106,7 +106,7 @@
 
         <view v-else>
           <!-- 环形图：SVG，引导线直接标注「分类名 占比%」，中央显示总计 -->
-          <view class="donut-wrap">
+          <view v-if="categoryChartMode === 'donut'" class="donut-wrap">
             <image class="donut-img" :src="categoryDonutUri" mode="widthFix" />
             <view class="donut-center">
               <text class="donut-center-label">合计</text>
@@ -117,6 +117,10 @@
                 :weight="600"
               />
             </view>
+          </view>
+          <!-- 矩形树图：面积表达金额，在组件管理里切换 -->
+          <view v-else class="treemap-wrap">
+            <image class="treemap-img" :src="categoryTreemapUri" mode="widthFix" />
           </view>
 
           <!-- 下方：色点 + 分类名 + 笔数 + 总金额
@@ -184,7 +188,7 @@
         </view>
 
         <view v-else>
-          <view class="donut-wrap">
+          <view v-if="accountChartMode === 'donut'" class="donut-wrap">
             <image class="donut-img" :src="accountViewDonutUri" mode="widthFix" />
             <view class="donut-center">
               <text class="donut-center-label">合计</text>
@@ -195,6 +199,9 @@
                 :weight="600"
               />
             </view>
+          </view>
+          <view v-else class="treemap-wrap">
+            <image class="treemap-img" :src="accountViewTreemapUri" mode="widthFix" />
           </view>
           <view class="rank-list">
             <view
@@ -746,6 +753,7 @@ import { useSettingStore } from '@/stores/setting.js'
 import { useUiStore } from '@/stores/ui.js'
 import { gotoHomeAndAdd } from '@/utils/tabBar.js'
 import { donutToDataUri } from '@/utils/donut.js'
+import { treemapToDataUri } from '@/utils/treemap.js'
 import { clientXToChartX } from '@/utils/chart.js'
 import {
   getOverviewRange, getCategoryStatsRange, getSubCategoryStatsRange,
@@ -769,7 +777,7 @@ import {
  *   统计页与「组件管理」页必须用同一份定义 ——
  *   一边加了新面板、另一边不认识它，用户就会在管理页看到一项空白。
  */
-import { visibleStatsPanels, normalizeStatsPanels } from '@/utils/statsPanels.js'
+import { visibleStatsPanels, normalizeStatsPanels, chartModeOf } from '@/utils/statsPanels.js'
 import { formatWanYuan } from '@/utils/money.js'
 import {
   createEmptyTxnFilter, countActiveFilters, buildTxnFilterQuery
@@ -864,8 +872,8 @@ export default {
 
     /** 同比对比结果（null = 还没加载完 / 该区间算不出对比） */
     const comparison = ref(null)
-    /** 组件管理里的面板顺序与隐藏项（统计页只读，改动在管理页） */
-    const statsPanels = ref({ order: [], hidden: [] })
+    /** 组件管理里的面板顺序、隐藏项与图表样式（统计页只读，改动在管理页） */
+    const statsPanels = ref(normalizeStatsPanels(null))
     /** 恩格尔系数结果 */
     const engel = ref(null)
     /**
@@ -1256,6 +1264,28 @@ export default {
         { total: accountTotal.value, topN: 10, textColor: donutTextColor.value }
       )
     })
+
+    /*
+     * 图表样式：环形图 / 矩形树图
+     *
+     * ★ 配置存在 statsPanels.charts 里 ★
+     *   组件管理页切换后写进 setting 表，统计页 onShow 会重新读面板配置，
+     *   所以这里只做「读」——不反向修改，避免两个页面各持一份状态。
+     */
+    const categoryChartMode = computed(() => chartModeOf(statsPanels.value, 'category'))
+    const accountChartMode = computed(() => chartModeOf(statsPanels.value, 'account'))
+
+    /** 分类统计矩形树图（SVG data URI） */
+    const categoryTreemapUri = computed(() =>
+      treemapToDataUri(categoryStats.value, { total: categoryTotal.value })
+    )
+
+    /** 账户统计矩形树图：和环形图用同一份账户 / 类别视图数据 */
+    const accountViewTreemapUri = computed(() =>
+      treemapToDataUri(accountViewList.value, {
+        total: accountViewMode.value === 'type' ? accountTypeTotal.value : accountTotal.value
+      })
+    )
 
     /**
      * 账户配色
@@ -2174,6 +2204,8 @@ export default {
       primaryColor, pageStyle, rangeLabel, trendTitle, trendSubtitle, trendUnit, trendBucket,
       categoryTotal, categoryDonutUri, accountTotal, accountTypeTotal,
       accountViewList, accountViewDonutUri,
+      // 图表样式（环形图 / 矩形树图，组件管理里切换）
+      categoryChartMode, accountChartMode, categoryTreemapUri, accountViewTreemapUri,
       dailyExtremes,
       selectedBarIndex, selectedBar, barColor,
       onTrendTouchStart, onTrendTouchMove, onTrendTouchEnd,
@@ -2624,6 +2656,16 @@ export default {
    *   引导线文字左右正好贴卡片内边距，视觉上横贯整张卡。
    */
   width: 100%;
+}
+
+/* 矩形树图：同样用 SVG data URI，宽度撑满、高度按 300:180 等比 */
+.treemap-wrap {
+  padding: 16rpx 0 28rpx;
+}
+
+.treemap-img {
+  width: 100%;
+  display: block;
 }
 
 /*

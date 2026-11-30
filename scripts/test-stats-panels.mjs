@@ -35,7 +35,11 @@ import {
   moveStatPanel,
   toggleStatPanel,
   isStatsPanelKey,
-  getStatsPanelDef
+  getStatsPanelDef,
+  chartModeOf,
+  setPanelChart,
+  CHART_MODES,
+  DEFAULT_CHART_MODE
 } from '../utils/statsPanels.js'
 
 const ROOT = resolve(dirname(fileURLToPath(import.meta.url)), '..')
@@ -104,7 +108,8 @@ check('key 无重复', new Set(KEYS).size, KEYS.length)
 check('DEFAULT_PANEL_ORDER 与定义一致', DEFAULT_PANEL_ORDER, KEYS)
 check('每个面板都有 name', STATS_PANEL_DEFS.every((d) => !!d.name), true)
 check('每个面板都有 desc', STATS_PANEL_DEFS.every((d) => !!d.desc), true)
-check('只有恩格尔系数可编辑', STATS_PANEL_DEFS.filter((d) => d.editable).map((d) => d.key), ['engel'])
+check('可编辑面板：分类 / 账户 / 恩格尔', STATS_PANEL_DEFS.filter((d) => d.editable).map((d) => d.key), ['category', 'account', 'engel'])
+check('图表可配置面板：分类 / 账户', STATS_PANEL_DEFS.filter((d) => d.chart).map((d) => d.key), ['category', 'account'])
 check('isStatsPanelKey 认合法 key', isStatsPanelKey('engel'), true)
 check('isStatsPanelKey 拒未知 key', isStatsPanelKey('nope'), false)
 check('isStatsPanelKey 拒空值', isStatsPanelKey(null), false)
@@ -207,6 +212,27 @@ check('重新勾选 → 从 hidden 移除', toggleStatPanel({ order: [], hidden:
 check('重复取消不产生重复项', toggleStatPanel({ order: [], hidden: ['engel'] }, 'engel', false).hidden, ['engel'])
 check('隐藏与顺序互不影响', toggleStatPanel({ order: [], hidden: ['engel'] }, 'top', false).hidden, ['engel', 'top'])
 check('未知 key 勾选无效', toggleStatPanel(null, 'nope', false).hidden, [])
+
+/* ==================================== 4b. 图表样式配置 */
+
+console.log('\n=== 4b. 图表样式：环形图 / 矩形树图 ===')
+
+check('默认两种图表都是环形图', normalizeStatsPanels(null).charts, { category: 'donut', account: 'donut' })
+check('脏模式回落环形图', normalizeStatsPanels({ charts: { category: 'pie', account: 'treemap' } }).charts, { category: 'donut', account: 'treemap' })
+check('charts 不是对象 → 默认', normalizeStatsPanels({ charts: [] }).charts, { category: 'donut', account: 'donut' })
+check('chartModeOf 读分类', chartModeOf({ charts: { category: 'treemap' } }, 'category'), 'treemap')
+check('chartModeOf 未知面板 → 默认', chartModeOf(null, 'trend'), DEFAULT_CHART_MODE)
+check('CHART_MODES 只有两种', CHART_MODES, ['donut', 'treemap'])
+
+{
+  const next = setPanelChart({ order: ['top', 'category'], hidden: ['engel'] }, 'category', 'treemap')
+  check('setPanelChart 改分类', next.charts.category, 'treemap')
+  check('setPanelChart 不动账户', next.charts.account, 'donut')
+  check('setPanelChart 保留顺序', next.order, trailingExpected)
+  check('setPanelChart 保留隐藏项', next.hidden, ['engel'])
+  check('setPanelChart 未知面板无效', setPanelChart(null, 'trend', 'treemap').charts.category, 'donut')
+  check('setPanelChart 非法模式无效', setPanelChart(null, 'category', 'pie').charts.category, 'donut')
+}
 
 /* ==================================== 5. visibleStatsPanels */
 

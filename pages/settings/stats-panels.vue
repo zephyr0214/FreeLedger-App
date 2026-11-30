@@ -67,9 +67,27 @@
               </view>
             </view>
 
-            <!-- 面板设置区（目前只有恩格尔系数有） -->
+            <!-- 面板设置区：
+                 分类 / 账户 → 图表样式；恩格尔系数 → 食品分类 -->
             <view v-if="p.editable && expandedKey === p.key" class="panel-config">
-              <view class="config-row" @click="openFoodPicker">
+              <!-- 分类统计 / 账户统计：环形图 or 矩形树图 -->
+              <view v-if="p.chart" class="config-row">
+                <text class="config-label">图表样式</text>
+                <view class="seg-toggle seg-toggle--sm">
+                  <text
+                    class="seg-item"
+                    :class="{ active: panelChartMode(p.key) === 'donut' }"
+                    @click="onSetChart(p.key, 'donut')"
+                  >环形图</text>
+                  <text
+                    class="seg-item"
+                    :class="{ active: panelChartMode(p.key) === 'treemap' }"
+                    @click="onSetChart(p.key, 'treemap')"
+                  >矩形树图</text>
+                </view>
+              </view>
+
+              <view v-if="p.key === 'engel'" class="config-row" @click="openFoodPicker">
                 <text class="config-label">食品分类</text>
                 <view class="config-right">
                   <text class="config-value">{{ foodPickedText }}</text>
@@ -82,7 +100,7 @@
                   用户可以把两个一级分类起同名（「其他」很常见），
                   用名字当 key 会触发 Vue 的重复 key 警告，渲染也会错位。
               -->
-              <view v-if="foodNames.length" class="config-tags">
+              <view v-if="p.key === 'engel' && foodNames.length" class="config-tags">
                 <text
                   v-for="(n, i) in foodNames"
                   :key="i"
@@ -168,7 +186,8 @@ import { getSetting, setSetting } from '@/api/settings.js'
 import { listCategories } from '@/api/category.js'
 import { getEngelFoodIds, setEngelFoodIds } from '@/api/engel.js'
 import {
-  normalizeStatsPanels, visibleStatsPanels, hiddenStatsPanels, moveStatPanel, toggleStatPanel
+  normalizeStatsPanels, visibleStatsPanels, hiddenStatsPanels, moveStatPanel, toggleStatPanel,
+  chartModeOf as readChartMode, setPanelChart
 } from '@/utils/statsPanels.js'
 import { isInternalOnlyCategory } from '@/utils/categorySort.js'
 
@@ -329,6 +348,20 @@ export default {
       expandedKey.value = expandedKey.value === key ? '' : key
     }
 
+    /* ---------------------------------------------------- 图表样式 */
+
+    /** 当前面板的图表样式（环形图 / 矩形树图） */
+    function panelChartMode(key) {
+      return readChartMode(panelState.value, key)
+    }
+
+    /** 切换图表样式：即时写库，统计页下次 onShow 生效 */
+    async function onSetChart(key, mode) {
+      if (panelChartMode(key) === mode) return
+      await persist(setPanelChart(panelState.value, key, mode))
+      uni.showToast({ title: mode === 'donut' ? '已切换为环形图' : '已切换为矩形树图', icon: 'none' })
+    }
+
     function openFoodPicker() {
       showFoodPicker.value = true
     }
@@ -375,7 +408,8 @@ export default {
       panelState, shownRows, hiddenRows, expandedKey,
       categories, foodIds, foodPickedText, foodNames,
       foodPickerCategories, showFoodPicker,
-      onToggle, onMove, toggleExpand, openFoodPicker, onFoodPicked, goBack
+      onToggle, onMove, toggleExpand, openFoodPicker, onFoodPicked, goBack,
+      panelChartMode, onSetChart
     }
   }
 }
