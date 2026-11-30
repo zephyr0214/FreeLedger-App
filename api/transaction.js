@@ -939,6 +939,20 @@ export async function updateTransaction(id, patch) {
   const resolved = await resolveAccountForWrite(merged.account_id, amount, merged.type)
   const finalAccountId = resolved.accountId
 
+  /*
+   * ★ 保留原有的「组合账户」标记（真机 bug）★
+   *   现象：给一笔经组合账户记的流水加/改标签后，「组合账户」徽标消失。
+   *   根因：本函数无条件写 via_combo_id = resolved.viaComboId。
+   *     编辑时 account_id 传的是**已解析后的真实账户**（流水里存的就是它），
+   *     再解析一次当然拿不到组合 id（''），于是标记被清空。
+   *
+   *   规则：只有账户**真的换了**才重新判定标记；
+   *   账户没变（finalAccountId === existing.account_id）就沿用旧标记。
+   *   这种情况下如果旧流水本来就没有标记，仍然是 null，不会凭空造一个。
+   */
+  const viaComboId = resolved.viaComboId
+    || (finalAccountId === existing.account_id ? (existing.via_combo_id || null) : null)
+
   // ★ 转账的转入方不允许是组合账户 ★
   if (merged.type === 'transfer') {
     await assertTransferTargetNotCombo(merged.to_account_id)
@@ -973,7 +987,7 @@ export async function updateTransaction(id, patch) {
         keys.month_key,
         keys.year_key,
         now,
-        resolved.viaComboId || null,
+        viaComboId,
         merged.original_currency || null,
         merged.original_amount_cents || null,
         merged.exchange_rate || null,

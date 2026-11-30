@@ -76,6 +76,7 @@
           show-footer-more
           :total-count="totalStats.count"
           @more="goAllTxn"
+          @changed="load"
         />
       </template>
 
@@ -285,7 +286,7 @@ export default {
       pageStyle, isParent, categoryColor,
       statType, statWord, monthAmount, totalAmount,
       sharePercent, totalSharePercent,
-      goAllTxn, goBack
+      goAllTxn, goBack, load
     }
   }
 }

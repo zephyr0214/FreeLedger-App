@@ -67,6 +67,7 @@
           show-footer-more
           :total-count="totalCount"
           @more="goAllTxn"
+          @changed="load"
         />
       </template>
 
@@ -272,7 +273,7 @@ export default {
       settingStore, cycle: cycleView, txnList, totalCount, loading, notFound, pageStyle,
       typeName, cycleName, iconColor, accountName, primaryColor,
       totalCents, totalColor, lastChargedText, nextChargeText,
-      goAllTxn, goBack
+      goAllTxn, goBack, load
     }
   }
 }

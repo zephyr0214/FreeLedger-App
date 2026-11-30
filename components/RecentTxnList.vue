@@ -2,8 +2,11 @@
   <view class="recent-txn">
     <!-- 区块标题 + 右上角「全部 ›」 -->
     <view class="section-head">
-      <text class="section-title">{{ title }}</text>
-      <text v-if="showMore" class="section-more" @click="onMore">全部 ›</text>
+      <!-- 多选模式：标题位置显示「已选 N 笔」，右侧变成「取消」 -->
+      <text v-if="selectMode" class="section-title">已选 {{ selectedIds.length }} 笔</text>
+      <text v-else class="section-title">{{ title }}</text>
+      <text v-if="selectMode" class="section-more" @click="exitSelect">取消</text>
+      <text v-else-if="showMore" class="section-more" @click="onMore">全部 ›</text>
     </view>
 
     <!-- 加载中 -->
@@ -26,8 +29,17 @@
             v-for="txn in group.list"
             :key="txn.id"
             class="txn-item"
-            @click="goDetail(txn.id)"
+            @click="onRowClick(txn)"
+            @touchstart="onRowTouchStart(txn, $event)"
+            @touchmove="onRowTouchMove($event)"
+            @touchend="onRowTouchEnd"
+            @touchcancel="onRowTouchEnd"
           >
+            <!-- 多选勾选框：只在多选模式出现，与首页/全部交易同一套样式 -->
+            <view v-if="selectMode" class="row-check" :class="{ on: isSelected(txn.id) }">
+              <text v-if="isSelected(txn.id)" class="row-check-tick">✓</text>
+            </view>
+
             <!-- 分类图标（无底色，直接显示联网 emoji 图片） -->
             <TxnIcon
               :icon="txn.category_icon"
@@ -82,6 +94,25 @@
         <HeaderAction @action-click="onMore">查看全部 ›</HeaderAction>
       </view>
     </view>
+
+    <!-- 多选批量操作条：与首页/全部交易共用同一个组件 -->
+    <TxnBatchBar
+      v-if="selectMode"
+      @delete="onBatchDelete"
+      @tag="openBatchTag"
+      @exclude-budget="onBatchExcludeBudget"
+      @pending-reimburse="onBatchPendingReimburse"
+    />
+
+    <!-- 批量编辑标签：打开时预选这批流水的共有标签 -->
+    <TxnTagSheet
+      v-model="showTagSheet"
+      :tags="tags"
+      :selected-ids="tagSheetIds"
+      title="批量编辑标签"
+      @picked="onTagSheetPicked"
+      @tag-created="onTagCreated"
+    />
   </view>
 </template>
 
@@ -101,20 +132,31 @@
  *   3. 点某条交易 -> /pages/txn/detail?id=xxx
  *   4. 右上角「全部 ›」-> 抛 more 事件，由页面决定跳哪里
  */
-import { computed, ref, onMounted, watch } from 'vue'
+import { computed, ref, onMounted, onUnmounted, watch } from 'vue'
 import MoneyText from '@/components/MoneyText.vue'
 import EmptyState from '@/components/EmptyState.vue'
 import HeaderAction from '@/components/HeaderAction.vue'
 import TxnIcon from '@/components/TxnIcon.vue'
+import TxnBatchBar from '@/components/TxnBatchBar.vue'
+import TxnTagSheet from '@/components/TxnTagSheet.vue'
 import { formatDayHeader, formatTime } from '@/utils/date.js'
 import { listTags } from '@/api/tag.js'
 import { isLoanPersonCategory } from '@/api/loan.js'
 import { buildTxnBadges } from '@/utils/txnBadges.js'
+import { commonTagIds, tagDiff } from '@/utils/tagIntersect.js'
+import { createRowPressController } from '@/utils/rowPress.js'
+import { confirmDialog, alertDialog } from '@/utils/dialog.js'
+import {
+  batchDeleteTransactions,
+  batchSetTxnTags,
+  batchSetExcludeFlags
+} from '@/api/transaction.js'
+import { batchSetPendingReimburse } from '@/api/reimburse.js'
 import { useSettingStore } from '@/stores/setting.js'
 
 export default {
   name: 'RecentTxnList',
-  components: { MoneyText, EmptyState, HeaderAction, TxnIcon },
+  components: { MoneyText, EmptyState, HeaderAction, TxnIcon, TxnBatchBar, TxnTagSheet },
   props: {
     /** 交易列表（已按时间倒序） */
     txns: { type: Array, default: () => [] },
@@ -164,7 +206,7 @@ export default {
      */
     accountId: { type: String, default: '' },
   },
-  emits: ['more'],
+  emits: ['more', 'changed'],
   setup(props, { emit }) {
     const settingStore = useSettingStore()
     const primaryColor = computed(() => settingStore.primaryColor)
@@ -364,10 +406,203 @@ export default {
       emit('more')
     }
 
+    /* ------------------------------------------------------ 多选 */
+
+    /**
+     * 详情页的最近流水也要支持多选批量操作。
+     *
+     * ★ 为什么做在这个组件里 ★
+     *   账户 / 分类 / 标签 / 预算 / 周期 5 个详情页共用本组件，
+     *   在这里实现一次，5 个页面同时具备；页面不用各写一份。
+     *
+     * ★ 交互与首页 / 全部交易一致 ★
+     *   长按进入多选（utils/rowPress.js 同一个手势闸门），
+     *   多选时点击行 = 勾选/取消，非多选时点击 = 进详情。
+     *   底部操作条复用 TxnBatchBar，四个动作完全相同。
+     */
+    const selectMode = ref(false)
+    const selectedIds = ref([])
+    const batchBusy = ref(false)
+
+    function isSelected(id) {
+      return selectedIds.value.includes(id)
+    }
+
+    function enterSelect(txn) {
+      if (selectMode.value) return
+      selectMode.value = true
+      selectedIds.value = [txn.id]
+    }
+
+    function exitSelect() {
+      selectMode.value = false
+      selectedIds.value = []
+    }
+
+    function toggleSelect(id) {
+      const list = selectedIds.value.slice()
+      const i = list.indexOf(id)
+      if (i >= 0) list.splice(i, 1)
+      else list.push(id)
+      selectedIds.value = list
+      if (list.length === 0) selectMode.value = false
+    }
+
+    /** 行点击：多选时切换勾选，否则进详情 */
+    function onRowClick(txn) {
+      if (rowPress.clickBlocked()) return
+      if (selectMode.value) {
+        toggleSelect(txn.id)
+        return
+      }
+      goDetail(txn.id)
+    }
+
+    const rowPress = createRowPressController({ onLongPress: enterSelect })
+    const onRowTouchStart = (txn, e) => rowPress.onTouchStart(txn, e)
+    const onRowTouchMove = (e) => rowPress.onTouchMove(e)
+    const onRowTouchEnd = () => rowPress.onTouchEnd()
+
+    onUnmounted(() => rowPress.dispose())
+
+    /** 当前选中的流水对象 */
+    function pickedTxns() {
+      const ids = new Set(selectedIds.value)
+      return visibleTxns.value.filter((t) => ids.has(t.id))
+    }
+
+    /** 批量操作后：退出多选并要求页面重查（数据源在页面里） */
+    function finishBatch() {
+      exitSelect()
+      emit('changed')
+    }
+
+    async function onBatchDelete() {
+      if (batchBusy.value) return
+      const ids = selectedIds.value.slice()
+      if (ids.length === 0) return
+      const ok = await confirmDialog({
+        title: `删除这 ${ids.length} 笔流水？`,
+        content: '删除后会同步修正账户余额',
+        confirmText: '删除',
+        danger: true
+      })
+      if (!ok) return
+      batchBusy.value = true
+      try {
+        const r = await batchDeleteTransactions(ids)
+        uni.showToast({
+          title: r.failed > 0 ? `已删 ${r.deleted} 笔，${r.failed} 笔失败` : `已删除 ${r.deleted} 笔`,
+          icon: 'none'
+        })
+        finishBatch()
+      } catch (e) {
+        await alertDialog({ title: '删除失败', content: e.message })
+      } finally {
+        batchBusy.value = false
+      }
+    }
+
+    async function onBatchExcludeBudget() {
+      if (batchBusy.value) return
+      const picked = pickedTxns()
+      if (picked.length === 0) return
+      const allExcluded = picked.every((t) => Number(t.exclude_from_budget) === 1)
+      const next = !allExcluded
+      batchBusy.value = true
+      try {
+        await batchSetExcludeFlags(selectedIds.value.slice(), { budget: next })
+        uni.showToast({ title: next ? '已设为不计预算' : '已取消不计预算', icon: 'none' })
+        emit('changed')
+        // 不退出多选：用户很可能还要接着标另一个标记
+      } catch (e) {
+        await alertDialog({ title: '批量设置失败', content: e.message })
+      } finally {
+        batchBusy.value = false
+      }
+    }
+
+    async function onBatchPendingReimburse() {
+      if (batchBusy.value) return
+      const picked = pickedTxns()
+      if (picked.length === 0) return
+      const allPending = picked.every((t) => Number(t.reimburse_status) === 1)
+      const next = !allPending
+      batchBusy.value = true
+      try {
+        const r = await batchSetPendingReimburse(selectedIds.value.slice(), next)
+        if (r.changed === 0) {
+          uni.showToast({ title: '所选的流水都不能报销', icon: 'none' })
+        } else if (r.skipped > 0) {
+          uni.showToast({
+            title: next
+              ? `已标 ${r.changed} 笔，${r.skipped} 笔不支持报销`
+              : `已取消 ${r.changed} 笔，${r.skipped} 笔跳过`,
+            icon: 'none'
+          })
+        } else {
+          uni.showToast({
+            title: next ? `已标为待报销 ${r.changed} 笔` : `已取消待报销 ${r.changed} 笔`,
+            icon: 'none'
+          })
+        }
+        emit('changed')
+      } catch (e) {
+        await alertDialog({ title: '批量设置失败', content: e.message })
+      } finally {
+        batchBusy.value = false
+      }
+    }
+
+    /* ------------------------------------------------------ 批量标签 */
+
+    const showTagSheet = ref(false)
+    /** 打开面板时的共有标签；提交时按差异增删 */
+    const tagSheetCommon = ref([])
+    const tagSheetIds = ref([])
+
+    function openBatchTag() {
+      if (selectedIds.value.length === 0) return
+      tagSheetCommon.value = commonTagIds(pickedTxns())
+      tagSheetIds.value = tagSheetCommon.value.slice()
+      showTagSheet.value = true
+    }
+
+    async function onTagSheetPicked(ids) {
+      showTagSheet.value = false
+      const { added, removed } = tagDiff(tagSheetCommon.value, ids)
+      if (added.length === 0 && removed.length === 0) {
+        uni.showToast({ title: '没有变化', icon: 'none' })
+        return
+      }
+      try {
+        if (added.length > 0) {
+          await batchSetTxnTags(selectedIds.value.slice(), added, 'add')
+        }
+        if (removed.length > 0) {
+          await batchSetTxnTags(selectedIds.value.slice(), removed, 'remove')
+        }
+        uni.showToast({ title: '标签已更新', icon: 'none' })
+        emit('changed')
+      } catch (e) {
+        await alertDialog({ title: '保存标签失败', content: e.message })
+      }
+    }
+
+    /** 面板里新建标签后，刷新本组件的标签缓存（徽标要用） */
+    async function onTagCreated() {
+      await loadTags()
+    }
+
     return {
-      visibleTxns, groups, hasMoreThanShown,
+      visibleTxns, groups, hasMoreThanShown, tags,
       txnTitle, txnSub, txnBadges, amountCents, amountType, amountSign, amountColor,
-      goDetail, onMore
+      goDetail, onMore,
+      // 多选
+      selectMode, selectedIds, isSelected, exitSelect, onRowClick,
+      onRowTouchStart, onRowTouchMove, onRowTouchEnd,
+      onBatchDelete, onBatchExcludeBudget, onBatchPendingReimburse,
+      showTagSheet, tagSheetIds, openBatchTag, onTagSheetPicked, onTagCreated
     }
   }
 }
@@ -446,15 +681,58 @@ export default {
  *   「有的线有、有的线没有」。1px 对齐整数像素，渲染稳定。
  */
 .txn-item {
+  position: relative;
   display: flex;
   align-items: center;
   gap: 16rpx;
   padding: 18rpx 24rpx;
-  border-bottom: 1px solid var(--app-line);
 }
 
-.txn-item:last-child {
-  border-bottom: none;
+/*
+ * 分隔线：与首页 / 全部交易页同一套（内缩 24rpx + 淡色专用 token）
+ *
+ * ★ 为什么不再用 border-bottom ★
+ *   整行通到底的线在长列表里密度太高，比内容还抢眼；
+ *   内缩后端点落在卡片留白里，才是「卡片内部的分隔」。
+ *   1px 而不是 1rpx：0.5px 骑在物理像素缝里会被摊薄，
+ *   暗色下偶发整条消失（之前修过一次，这里沿用）。
+ */
+.txn-item::after {
+  content: '';
+  position: absolute;
+  left: 24rpx;
+  right: 24rpx;
+  bottom: 0;
+  height: 1px;
+  background-color: var(--app-divider);
+  pointer-events: none;
+}
+
+.txn-item:last-child::after {
+  display: none;
+}
+
+/* 多选勾选框，与首页 / 全部交易同一套 */
+.row-check {
+  width: 40rpx;
+  height: 40rpx;
+  border-radius: 50%;
+  border: 2rpx solid var(--app-line);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  flex-shrink: 0;
+}
+
+.row-check.on {
+  border-color: var(--app-primary);
+  background-color: var(--app-primary);
+}
+
+.row-check-tick {
+  font-size: 24rpx;
+  color: #ffffff;
+  line-height: 1;
 }
 
 /* 名称与副标题 */

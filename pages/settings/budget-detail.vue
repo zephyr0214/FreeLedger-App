@@ -81,6 +81,7 @@
           show-footer-more
           :total-count="monthStats.count"
           @more="goAllTxn"
+          @changed="load"
         />
       </template>
 
@@ -317,7 +318,7 @@ export default {
       formatWanYuan,
       settingStore, usage, txnList, monthStats, categories, loading, notFound,
       primaryColor, pageStyle, monthKey, budgetTitle,
-      scopeLabel, goAllTxn, goBack
+      scopeLabel, goAllTxn, goBack, load
     }
   }
 }

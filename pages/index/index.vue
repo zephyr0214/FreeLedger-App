@@ -515,6 +515,7 @@ import { toMonthKey, shiftMonth, formatDayHeader, relativeDayLabel, formatTime }
 import TxnIcon from '@/components/TxnIcon.vue'
 import { isLoanPersonCategory } from '@/api/loan.js'
 import { buildTxnBadges } from '@/utils/txnBadges.js'
+import { commonTagIds, tagDiff } from '@/utils/tagIntersect.js'
 import { formatWanYuan } from '@/utils/money.js'
 import { handleBackPress } from '@/utils/layerStack.js'
 import { createRowPressController } from '@/utils/rowPress.js'
@@ -563,6 +564,8 @@ export default {
     const tagSheetBatch = ref(false)
     const tagSheetTxn = ref(null)
     const tagSheetIds = ref([])
+    /** 批量编辑时这批流水的「共有标签」；提交时按它与最终选择的差异增删 */
+    const tagSheetCommon = ref([])
 
     /* ------------------------------------------------------ 多选批量 */
 
@@ -699,12 +702,14 @@ export default {
       }
     }
 
-    /** 批量加标签：打开弹层，语义是「追加」，不覆盖各笔原有标签 */
+    /** 批量加标签：打开弹层，预选这批流水的共有标签 */
     function openBatchTag() {
       if (selectedIds.value.length === 0) return
       tagSheetBatch.value = true
       tagSheetTxn.value = null
-      tagSheetIds.value = []
+      const picked = pickedRecentTxns()
+      tagSheetCommon.value = commonTagIds(picked)
+      tagSheetIds.value = tagSheetCommon.value.slice()
       showTagSheet.value = true
     }
 
@@ -781,8 +786,18 @@ export default {
       showTagSheet.value = false
       try {
         if (tagSheetBatch.value) {
-          await batchSetTxnTags(selectedIds.value.slice(), ids, 'add')
-          uni.showToast({ title: '标签已添加', icon: 'none' })
+          const next = ids.slice()
+          const { added, removed } = tagDiff(tagSheetCommon.value, next)
+          if (added.length > 0) {
+            await batchSetTxnTags(selectedIds.value.slice(), added, 'add')
+          }
+          if (removed.length > 0) {
+            await batchSetTxnTags(selectedIds.value.slice(), removed, 'remove')
+          }
+          uni.showToast({
+            title: added.length || removed.length ? '标签已更新' : '没有变化',
+            icon: 'none'
+          })
           await loadAll(true)
           return
         }
@@ -1787,11 +1802,30 @@ export default {
  *   所以同一列表里才会「有的线有、有的线没有」。1px 对齐整数像素，稳定。
  */
 .txn-item {
+  position: relative;
   display: flex;
   align-items: center;
   padding: 18rpx 24rpx;
   gap: 16rpx;
-  border-bottom: 1px solid var(--app-line);
+}
+
+/*
+ * ★ 分隔线改为「左右内缩 + 更淡的专用色」★
+ *   用户反馈：首页 / 全部交易的分割线太显眼，和其他页面不统一。
+ *   以前是整行通到底的 --app-line，每行一条，密度很高；
+ *   现在用 --app-divider（比 --app-line 淡一档），
+ *   并且左右各缩进 24rpx，视觉上变成「卡片内部的细分隔」。
+ *   详情页的 RecentTxnList 用同一套规则，四处完全一致。
+ */
+.txn-item::after {
+  content: '';
+  position: absolute;
+  left: 24rpx;
+  right: 24rpx;
+  bottom: 0;
+  height: 1px;
+  background-color: var(--app-divider);
+  pointer-events: none;
 }
 
 /*
@@ -1801,8 +1835,8 @@ export default {
  *   加了右滑容器后，.txn-item 不再是卡片容器的直接子元素，
  *   `.txn-item:last-child` 永远匹配不到 —— 最后一行会多出一条线。
  */
-.txn-swipe:last-child .txn-item {
-  border-bottom: none;
+.txn-swipe:last-child .txn-item::after {
+  display: none;
 }
 
 /* 右滑容器高度由内容撑开；按钮要占满整行高度，必须显式 inherit */

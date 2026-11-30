@@ -127,7 +127,8 @@
             <view
               v-for="cat in categoryStats"
               :key="cat.id"
-              class="rank-item"
+              class="rank-item rank-item--link"
+              @click="goCategoryDetail(cat)"
             >
               <view class="rank-dot" :style="{ backgroundColor: cat.color }" />
               <text class="rank-name">{{ cat.name }}</text>
@@ -138,6 +139,8 @@
               <view class="rank-amount">
                 <MoneyText :cents="cat.amount" :type="categoryStatType" :size="26" />
               </view>
+              <!-- 一级/二级分类都进分类详情页 -->
+              <text class="rank-arrow">›</text>
             </view>
           </view>
         </view>
@@ -194,7 +197,13 @@
             </view>
           </view>
           <view class="rank-list">
-            <view v-for="(acc, i) in accountViewList" :key="acc.key || acc.id" class="rank-item">
+            <view
+              v-for="(acc, i) in accountViewList"
+              :key="acc.key || acc.id"
+              class="rank-item"
+              :class="{ 'rank-item--link': accountViewMode === 'account' }"
+              @click="onAccountRowTap(acc)"
+            >
               <view class="rank-dot" :style="{ backgroundColor: acc.color }" />
               <text class="rank-name">{{ acc.name }}</text>
               <view class="rank-count">
@@ -204,6 +213,8 @@
               <view class="rank-amount">
                 <MoneyText :cents="acc.amount" :type="accountStatType" :size="26" />
               </view>
+              <!-- 账户类别没有详情页，只在「账户」视图显示箭头 -->
+              <text v-if="accountViewMode === 'account'" class="rank-arrow">›</text>
             </view>
           </view>
         </view>
@@ -1222,6 +1233,8 @@ export default {
       }
       return accountStats.value.map((a, i) => ({
         key: a.id,
+        /* 详情页跳转要用 id；key 只是列表 key，别混用 */
+        id: a.id,
         name: a.name,
         color: accColor(a, i),
         amount: a.amount,
@@ -1909,6 +1922,34 @@ export default {
       accountViewMode.value = mode
     }
 
+    /**
+     * 分类排行点击 → 分类详情
+     *
+     * ★ 一级和二级都指到同一个详情页 ★
+     *   category-detail 接收的是分类 id，二级分类同样能查到。
+     */
+    function goCategoryDetail(cat) {
+      /*
+       * 'none' 是「分类已删除」的占位 id（见 api/stats.js 的说明），
+       * 没有对应详情页，点了只会打开一个空白页。
+       */
+      if (!cat || !cat.id || cat.id === 'none') return
+      uni.navigateTo({ url: `/pages/settings/category-detail?id=${cat.id}` })
+    }
+
+    /**
+     * 账户排行点击 → 账户详情
+     *
+     * ★ 「类别」视图不跳 ★
+     *   那些行的 key 是账户类型（credit / fund…），没有对应详情页；
+     *   点了只会打开一个空页面。所以只在「账户」视图响应。
+     */
+    function onAccountRowTap(acc) {
+      if (accountViewMode.value !== 'account') return
+      if (!acc || !acc.id) return
+      uni.navigateTo({ url: `/pages/account/detail?id=${acc.id}` })
+    }
+
     /** 平均值：切换支出/收入（按当前层级查询） */
     async function switchAverageType(type) {
       if (averageStatType.value === type) return
@@ -2138,6 +2179,7 @@ export default {
       onRangeChange,
       switchCategoryType, switchAccountType, switchAverageType,
       switchCategoryLevel, switchAverageLevel, switchAccountViewMode,
+      goCategoryDetail, onAccountRowTap,
       switchComparisonType, switchComparisonLevel, switchMomType, switchMomLevel,
       onAddTap, onAddHoldEnd,
       goTxnDetail, goProfile
@@ -2610,6 +2652,23 @@ export default {
   display: flex;
   align-items: center;
   gap: 12rpx;
+}
+
+/*
+ * 可点击行：右侧留出箭头位，点击整行进详情。
+ * 没加 --link 的行（账户类别视图）不显示箭头，也不响应点击。
+ */
+.rank-item--link:active {
+  opacity: 0.6;
+}
+
+.rank-arrow {
+  flex-shrink: 0;
+  width: 20rpx;
+  font-size: 24rpx;
+  line-height: 1;
+  color: var(--app-text-3);
+  text-align: center;
 }
 
 .rank-dot {

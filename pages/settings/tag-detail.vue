@@ -76,6 +76,7 @@
           show-footer-more
           :total-count="totalStats.count"
           @more="goAllTxn"
+          @changed="load"
         />
       </template>
 
@@ -221,7 +222,7 @@ export default {
     return {
       settingStore, tag, txnList, monthStats, totalStats, tagRange, loading, notFound,
       pageStyle, tagColor, rangeText,
-      goAllTxn, goStats, goBack
+      goAllTxn, goStats, goBack, load
     }
   }
 }

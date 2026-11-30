@@ -1,0 +1,172 @@
+/**
+ * 多选 / 分隔线 / 统计跳转 的回归测试
+ *
+ *   node scripts/test-multiselect-dividers.mjs
+ *
+ * 锁定本轮 5 项改动：
+ *   1. 多选编辑标签预选共有标签，按差异增删
+ *   2. 详情页最近流水支持多选批量操作
+ *   3. 统计页分类 / 账户条目可点击进详情
+ *   4. 组合账户徽标在编辑后不再丢失
+ *   5. 交易行分隔线统一（内缩 + 淡色 token）
+ */
+
+import { readFileSync, existsSync } from 'fs'
+import { join, dirname, resolve } from 'path'
+import { fileURLToPath } from 'url'
+import { commonTagIds, tagDiff } from '../utils/tagIntersect.js'
+
+const __dirname = dirname(fileURLToPath(import.meta.url))
+const ROOT = resolve(__dirname, '..')
+const read = (rel) => readFileSync(join(ROOT, rel), 'utf-8')
+
+let pass = 0
+let fail = 0
+
+function check(name, actual, expected) {
+  const a = JSON.stringify(actual)
+  const e = JSON.stringify(expected)
+  if (a === e) pass++
+  else {
+    fail++
+    console.log(`FAIL  ${name}\n      实际 ${a}\n      期望 ${e}`)
+  }
+}
+
+/* ------------------------------------------ 1. 共有标签与差异 */
+
+console.log('=== 共有标签（交集）===')
+
+{
+  check('全部都有 → 全部保留', commonTagIds([
+    { tag_ids: ['a', 'b'] },
+    { tag_ids: ['a', 'b'] }
+  ]), ['a', 'b'])
+
+  check('只有部分有 → 取交集', commonTagIds([
+    { tag_ids: ['a', 'b'] },
+    { tag_ids: ['a'] },
+    { tag_ids: ['a', 'c'] }
+  ]), ['a'])
+
+  check('完全没有交集 → 空', commonTagIds([
+    { tag_ids: ['a'] },
+    { tag_ids: ['b'] }
+  ]), [])
+
+  check('单笔 → 它自己的标签', commonTagIds([{ tag_ids: ['a', 'b'] }]), ['a', 'b'])
+  check('空列表 → 空', commonTagIds([]), [])
+  check('缺字段也不报错', commonTagIds([{}, { tag_ids: ['a'] }]), [])
+}
+
+console.log('=== 差异（只增删用户真正改动的部分）===')
+
+{
+  const d = tagDiff(['a'], ['a', 'b'])
+  check('新增一个：不加 a、只加 b', d, { added: ['b'], removed: [] })
+
+  const d2 = tagDiff(['a', 'b'], ['a'])
+  check('取消一个：只删 b', d2, { added: [], removed: ['b'] })
+
+  const d3 = tagDiff(['a'], ['a'])
+  check('没改动 → 空差异', d3, { added: [], removed: [] })
+}
+
+/* ------------------------------------------ 2. 页面接线 */
+
+console.log('=== 首页 / 全部交易：批量标签走差异 ===')
+
+{
+  for (const rel of ['pages/index/index.vue', 'pages/txn/list.vue']) {
+    const src = read(rel)
+    check(`${rel} 计算共有标签`, /commonTagIds\(/.test(src), true)
+    check(`${rel} 用 tagDiff 提交`, /tagDiff\(/.test(src), true)
+    check(`${rel} 打开面板时回显共有标签`, /tagSheetIds\.value = tagSheetCommon\.value/.test(src), true)
+  }
+}
+
+console.log('=== 详情页最近流水：多选批量 ===')
+
+{
+  const comp = read('components/RecentTxnList.vue')
+  check('组件内有选择态', /const selectMode = ref\(false\)/.test(comp), true)
+  check('长按进入多选', /createRowPressController\(\{ onLongPress: enterSelect \}\)/.test(comp), true)
+  check('复用批量操作条', /<TxnBatchBar/.test(comp), true)
+  check('复用标签面板', /<TxnTagSheet/.test(comp), true)
+  check('批量删除走 batchDeleteTransactions', /batchDeleteTransactions\(/.test(comp), true)
+  check('操作后通知页面刷新', /emit\('changed'\)/.test(comp), true)
+
+  const pages = [
+    'pages/account/detail.vue',
+    'pages/settings/tag-detail.vue',
+    'pages/settings/category-detail.vue',
+    'pages/settings/budget-detail.vue',
+    'pages/settings/cycle-detail.vue'
+  ]
+  for (const rel of pages) {
+    const src = read(rel)
+    check(`${rel} 接了 @changed`, /@changed="load"/.test(src), true)
+    check(`${rel} 暴露了 load`, /goBack, load|goBack, load/.test(src), true)
+  }
+}
+
+/* ------------------------------------------ 3. 统计页跳转 */
+
+console.log('=== 统计：分类 / 账户条目可点击 ===')
+
+{
+  const stats = read('pages/stats/index.vue')
+  check('分类行有箭头', /class="rank-arrow"/.test(stats), true)
+  check('分类行整行可点', /@click="goCategoryDetail\(cat\)"/.test(stats), true)
+  check('跳分类详情', /\/pages\/settings\/category-detail\?id=/.test(stats), true)
+  check('账户行整行可点', /@click="onAccountRowTap\(acc\)"/.test(stats), true)
+  check('跳账户详情', /\/pages\/account\/detail\?id=/.test(stats), true)
+  check('账户类别视图不跳', /accountViewMode\.value !== 'account'/.test(stats), true)
+  check('账户类别视图不显示箭头', /v-if="accountViewMode === 'account'" class="rank-arrow"/.test(stats), true)
+}
+
+/* ------------------------------------------ 4. 组合账户标记 */
+
+console.log('=== 编辑流水不丢组合账户标记 ===')
+
+{
+  const txn = read('api/transaction.js')
+  check(
+    '账户没变时沿用旧 via_combo_id',
+    /finalAccountId === existing\.account_id \? \(existing\.via_combo_id \|\| null\)/.test(txn),
+    true
+  )
+  check('UPDATE 用计算后的 viaComboId', /now,\s*\n\s*viaComboId,/.test(txn), true)
+}
+
+/* ------------------------------------------ 5. 分隔线统一 */
+
+console.log('=== 交易行分隔线 ===')
+
+{
+  const theme = read('utils/theme.js')
+  check('浅色有 --app-divider', /'--app-divider': 'rgba\(0, 0, 0, 0\.06\)'/.test(theme), true)
+  check('深色有 --app-divider', /'--app-divider': 'rgba\(255, 255, 255, 0\.08\)'/.test(theme), true)
+
+  const lists = [
+    'pages/index/index.vue',
+    'pages/txn/list.vue',
+    'components/RecentTxnList.vue'
+  ]
+  for (const rel of lists) {
+    const src = read(rel)
+    check(`${rel} 用 --app-divider`, /background-color: var\(--app-divider\)/.test(src), true)
+    check(`${rel} 分隔线左右内缩`, /left: 24rpx[\s\S]{0,80}?right: 24rpx/.test(src), true)
+    check(`${rel} 不再整行 --app-line 边框`, /border-bottom: 1px solid var\(--app-line\)/.test(src), false)
+  }
+
+  check('借款页也用淡色分隔线', /border-top: 1px solid var\(--app-divider\)/.test(read('pages/loan/manage.vue')), true)
+  check('报销页也用淡色分隔线', /background-color: var\(--app-divider\)/.test(read('pages/loan/reimburse.vue')), true)
+}
+
+/* ------------------------------------------ 文件存在性 */
+
+check('tagIntersect 工具存在', existsSync(join(ROOT, 'utils/tagIntersect.js')), true)
+
+console.log(`\n=== 结果: ${pass} 通过 / ${fail} 失败 ===`)
+if (fail > 0) process.exit(1)

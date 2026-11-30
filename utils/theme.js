@@ -377,6 +377,13 @@ export function buildCssVars(presetKey, dark) {
         '--app-card': '#1C1C1E',
         '--app-card-2': '#2C2C2E',
         '--app-line': '#2E2E31',
+        /*
+         * ★ 交易行分隔线专用 ★
+         *   比 --app-line 更淡一档：列表里每行都有一条，用 --app-line
+         *   会让整列线条比内容还抢眼（首页 / 全部交易页的用户反馈）。
+         *   暗色下用白色低透明度，避免纯灰在纯黑上「发亮」。
+         */
+        '--app-divider': 'rgba(255, 255, 255, 0.08)',
         '--app-text': '#F5F5F7',
         '--app-text-2': '#A1A1A6',
         '--app-text-3': '#6E6E73',
@@ -466,6 +473,8 @@ export function buildCssVars(presetKey, dark) {
         '--app-card': '#FFFFFF',
         '--app-card-2': '#F7F8FA',
         '--app-line': '#EBEDF0',
+        /* 交易行分隔线：比 --app-line 淡一档，列表里不抢内容 */
+        '--app-divider': 'rgba(0, 0, 0, 0.06)',
         '--app-text': '#323233',
         '--app-text-2': '#646566',
         '--app-text-3': '#969799',

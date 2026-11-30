@@ -1361,15 +1361,27 @@ export default {
 }
 
 .txn-item {
+  position: relative;
   display: flex;
   align-items: center;
   gap: 16rpx;
   padding: 16rpx 24rpx;
-  border-bottom: 1rpx solid var(--app-line);
 }
 
-.txn-item:last-child {
-  border-bottom: none;
+/* 与首页 / 全部交易 / 详情页同一套：内缩 + 淡色分隔线 */
+.txn-item::after {
+  content: '';
+  position: absolute;
+  left: 24rpx;
+  right: 24rpx;
+  bottom: 0;
+  height: 1px;
+  background-color: var(--app-divider);
+  pointer-events: none;
+}
+
+.txn-item:last-child::after {
+  display: none;
 }
 
 /* 多选勾选框 */

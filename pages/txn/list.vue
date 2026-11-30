@@ -292,6 +292,7 @@ import TxnIcon from '@/components/TxnIcon.vue'
 import HeaderAction from '@/components/HeaderAction.vue'
 import { isLoanPersonCategory } from '@/api/loan.js'
 import { buildTxnBadges } from '@/utils/txnBadges.js'
+import { commonTagIds, tagDiff } from '@/utils/tagIntersect.js'
 import { formatWanYuan } from '@/utils/money.js'
 import { buildTxnFilterQuery, countActiveFilters } from '@/utils/txnFilter.js'
 import { handleBackPress } from '@/utils/layerStack.js'
@@ -419,6 +420,8 @@ export default {
     const tagSheetBatch = ref(false)
     const tagSheetTxn = ref(null)
     const tagSheetIds = ref([])
+    /** 批量编辑时这批流水的「共有标签」；提交时按它与最终选择的差异增删 */
+    const tagSheetCommon = ref([])
 
     /** 右滑「编辑」：记账面板 + 当前编辑的交易 */
     const showTxnPanel = ref(false)
@@ -596,12 +599,21 @@ export default {
       }
     }
 
-    /** 批量加标签：打开弹层（hint 说明是「追加」而不是覆盖） */
+    /**
+     * 批量加标签：打开弹层
+     *
+     * ★ 预选「共有标签」★
+     *   多选里每笔都有的标签，弹层里要打勾；
+     *   只有部分流水有的标签不打勾（也不显示为已选），
+     *   用户不动它时这些标签保持原样（见 onTagSheetPicked 的差异提交）。
+     */
     function openBatchTag() {
       if (selectedIds.value.length === 0) return
       tagSheetBatch.value = true
       tagSheetTxn.value = null
-      tagSheetIds.value = []
+      const picked = (list.value || []).filter((t) => selectedIds.value.includes(t.id))
+      tagSheetCommon.value = commonTagIds(picked)
+      tagSheetIds.value = tagSheetCommon.value.slice()
       showTagSheet.value = true
     }
 
@@ -705,17 +717,30 @@ export default {
     /**
      * 标签弹层确定
      *
-     * ★ 单笔用覆盖（set）、批量用追加（add）★
+     * ★ 单笔用覆盖（set）、批量用「差异增删」★
      *   单笔弹层里回显的就是它当前的标签，用户取消勾选 = 想移除，
      *   用 add 就永远删不掉标签了。
-     *   批量是「给这批都加上」，各笔原有标签必须保留。
+     *   批量弹层回显的是**共有标签**：用户勾上的新标签加给每一笔，
+     *   取消勾选的共有标签从每一笔移除；
+     *   不共有、也没被勾选的标签不动（不能因为编辑就把别人的标签冲掉）。
      */
     async function onTagSheetPicked(ids) {
       showTagSheet.value = false
       try {
         if (tagSheetBatch.value) {
-          await batchSetTxnTags(selectedIds.value.slice(), ids, 'add')
-          uni.showToast({ title: '标签已添加', icon: 'none' })
+          const next = ids.slice()
+          const common = tagSheetCommon.value
+          const { added, removed } = tagDiff(common, next)
+          if (added.length > 0) {
+            await batchSetTxnTags(selectedIds.value.slice(), added, 'add')
+          }
+          if (removed.length > 0) {
+            await batchSetTxnTags(selectedIds.value.slice(), removed, 'remove')
+          }
+          uni.showToast({
+            title: added.length || removed.length ? '标签已更新' : '没有变化',
+            icon: 'none'
+          })
           await loadFirstPage()
         } else {
           const txn = tagSheetTxn.value
@@ -1461,16 +1486,33 @@ export default {
  *   暗色下线条与卡片对比度本来就低，被摊薄后更容易整条消失。
  */
 .txn-item {
+  position: relative;
   display: flex;
   align-items: center;
   gap: 16rpx;
   padding: 18rpx 24rpx;
-  border-bottom: 1px solid var(--app-line);
+}
+
+/*
+ * ★ 与首页同一套分隔线 ★
+ *   内缩 24rpx + --app-divider（比 --app-line 淡一档）。
+ *   用户反馈「首页和全部交易的分割线太显眼」，这里同步调整；
+ *   详情页的 RecentTxnList 也用同一规则，所有流水列表观感一致。
+ */
+.txn-item::after {
+  content: '';
+  position: absolute;
+  left: 24rpx;
+  right: 24rpx;
+  bottom: 0;
+  height: 1px;
+  background-color: var(--app-divider);
+  pointer-events: none;
 }
 
 /* 最后一行不画分隔线（加了右滑容器后要选进去，见下） */
-.txn-swipe:last-child .txn-item {
-  border-bottom: none;
+.txn-swipe:last-child .txn-item::after {
+  display: none;
 }
 
 .txn-swipe {

@@ -1450,7 +1450,12 @@ export default {
   align-items: center;
   gap: 16rpx;
   padding: 16rpx 24rpx;
-  border-top: 1rpx solid var(--app-line);
+  /*
+   * 分隔线与其他流水页统一：改用更淡的 --app-divider。
+   * 这里保留 border-top（段内第一行靠它与段头分开），
+   * 但颜色降到和首页 / 全部交易同一个档次。
+   */
+  border-top: 1px solid var(--app-divider);
 }
 
 .txn-info {

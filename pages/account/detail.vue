@@ -105,6 +105,7 @@
           show-footer-more
           :total-count="totalCount"
           @more="goAllTxn"
+          @changed="load"
         />
       </template>
 
@@ -297,7 +298,7 @@ export default {
       settingStore, accountId, account, txnList, totalCount, monthStats, loading,
       primaryColor, pageStyle,
       showBalanceSheet, openBalanceSheet, onBalanceSaved,
-      goEdit, goStats, goAllTxn, goBack
+      goEdit, goStats, goAllTxn, goBack, load
     }
   }
 }
