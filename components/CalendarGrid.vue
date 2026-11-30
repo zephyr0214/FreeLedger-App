@@ -111,6 +111,7 @@
 <script>
 import { computed } from 'vue'
 import { toDayKey, parseDayKey } from '@/utils/date.js'
+import { heatThresholds, heatLevelOf, HEAT_ALPHAS } from '@/utils/heatmap.js'
 import { useSettingStore } from '@/stores/setting.js'
 
 export default {
@@ -179,34 +180,24 @@ export default {
       return list
     })
 
-    /** 当月支出的分位数阈值，用于热力分级 */
-    const thresholds = computed(() => {
-      const values = Object.values(props.dayData)
-        .map((d) => d.expense)
-        .filter((v) => v > 0)
-        .sort((a, b) => a - b)
-
-      if (values.length === 0) return [0, 0, 0, 0]
-
-      const pick = (p) => values[Math.min(Math.floor(values.length * p), values.length - 1)]
-      return [pick(0.25), pick(0.5), pick(0.75), pick(0.95)]
-    })
+    /**
+     * 当月支出的分位数阈值，用于热力分级
+     *
+     * ★ 与个人信息页 / 统计页热力图共用 utils/heatmap.js ★
+     *   以前这里自己算了一份 floor 版分位、最后一档取 95 分位，
+     *   和别处的热力图口径不一致，而且第 4 档几乎不会出现。
+     *   现在统一走共享函数（25/50/75/100 分位 + 最近秩），
+     *   三处深浅标准完全一致。
+     */
+    const thresholds = computed(() => heatThresholds(props.dayData))
 
     /** 0~4 级热力 */
     function heatLevel(amount) {
-      if (!amount || amount <= 0) return 0
-      const [t1, t2, t3, t4] = thresholds.value
-      if (amount <= t1) return 1
-      if (amount <= t2) return 2
-      if (amount <= t3) return 3
-      if (amount <= t4) return 4
-      return 4
+      return heatLevelOf(amount, thresholds.value)
     }
 
     function heatColorByLevel(level) {
-      const primary = settingStore.primaryColor
-      const alpha = [0, 0.12, 0.24, 0.42, 0.62]
-      return hexToRgba(primary, alpha[level] || 0.12)
+      return hexToRgba(settingStore.primaryColor, HEAT_ALPHAS[level] || HEAT_ALPHAS[1])
     }
 
     function heatColor(amount) {

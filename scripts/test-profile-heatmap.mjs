@@ -138,7 +138,7 @@ console.log('=== 热力图阈值 ===')
   check('25 分位', t[0], 100)
   check('50 分位', t[1], 200)
   check('75 分位', t[2], 300)
-  check('95 分位', t[3], 400)
+  check('最大分位', t[3], 400)
 
   check('0 支出是 0 档', heatLevelOf(0, t), 0)
   check('等于 t1 是 1 档', heatLevelOf(100, t), 1)
@@ -147,6 +147,26 @@ console.log('=== 热力图阈值 ===')
   check('超过 t3 是 4 档', heatLevelOf(301, t), 4)
   check('空数据全是 0 档', heatThresholds({}), [0, 0, 0, 0])
   check('全年支出合计', yearHeatTotal(data), 1000)
+
+  /*
+   * ★ 自适应分组区间 ★
+   *   最后一档从 95 分位改成 100 分位：最大值也要落在 4 档，
+   *   这样四档各覆盖约 1/4 的数据，不会再出现「几乎全是浅色」。
+   */
+  const skew = {}
+  for (let i = 1; i <= 10; i++) skew[`2026-02-${String(i).padStart(2, '0')}`] = { expense: i * 10 }
+  const ts = heatThresholds(skew)
+  check('最大分位就是最大值', ts[3], 100)
+  check('最大值落在 4 档', heatLevelOf(100, ts), 4)
+  check('高于 75 分位用最深色', heatLevelOf(90, ts), 4)
+  check('75 分位本身是 3 档', heatLevelOf(80, ts), 3)
+  check('前 25% 用最浅色', heatLevelOf(10, ts), 1)
+
+  const cal = read('components/CalendarGrid.vue')
+  check('月历共用热力阈值', /heatThresholds/.test(cal), true)
+  check('月历共用档位透明度', /HEAT_ALPHAS/.test(cal), true)
+  check('个人页热力共用档位透明度',
+    /HEAT_ALPHAS/.test(read('components/YearHeatmap.vue')), true)
 }
 
 console.log('=== 今年 7~12 月：下半年在上、上半年在下 ===')

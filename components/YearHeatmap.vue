@@ -88,7 +88,7 @@ import { computed } from 'vue'
 import { useSettingStore } from '@/stores/setting.js'
 import { tintOf } from '@/utils/theme.js'
 import { formatCents } from '@/utils/money.js'
-import { buildYearHeatBlocks, yearHeatTotal } from '@/utils/heatmap.js'
+import { buildYearHeatBlocks, yearHeatTotal, HEAT_ALPHAS } from '@/utils/heatmap.js'
 import { toDayKey } from '@/utils/date.js'
 
 export default {
@@ -131,8 +131,7 @@ export default {
      */
     function colorOf(level) {
       if (!level) return 'var(--app-card-2)'
-      const alpha = [0, 0.16, 0.30, 0.46, 0.68][level] || 0.16
-      return tintOf(settingStore.primaryColor, alpha)
+      return tintOf(settingStore.primaryColor, HEAT_ALPHAS[level] || HEAT_ALPHAS[1])
     }
 
     function prevYear() {

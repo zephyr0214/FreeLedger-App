@@ -35,7 +35,7 @@ export const STATS_PANEL_DEFS = [
   { key: 'category',   name: '分类统计',       desc: '哪些分类花得最多',        editable: true,  chart: true },
   { key: 'account',    name: '账户统计',       desc: '钱从哪出、进到哪',        editable: true,  chart: true },
   { key: 'trend',      name: '趋势',           desc: '按天 / 按月的支出走势',   editable: false },
-  { key: 'heatmap',    name: '热力图',         desc: '所选区间每天的支出深浅（少于 30 天不显示）', editable: false },
+  { key: 'heatmap',    name: '热力图',         desc: '全年每天的支出深浅', editable: false },
   { key: 'comparison', name: '同比变化',       desc: '与去年同期对比',          editable: false },
   { key: 'mom',        name: '环比变化',       desc: '与上一周期对比',          editable: false },
   { key: 'engel',      name: '恩格尔系数',     desc: '食品支出占总支出的比例',  editable: true  },

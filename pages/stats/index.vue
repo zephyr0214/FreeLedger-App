@@ -311,12 +311,12 @@
 
       <!--
         ③a 热力图：显示全年（与个人信息页同一套样式）
-        ★ 少于 30 天不显示（用户要求）★
-          统计区间不到一个月时，说明用户在看很短的片段，
-          这时再放一整年的图没有意义，直接整块不渲染。
+        ★ 任何区间都显示（用户要求）★
+          以前少于 30 天会隐藏；现在只要面板没被关掉就一直显示，
+          年份默认跟随所选区间，也可用箭头切换。
       -->
       <view
-        v-if="panelVisible('heatmap') && heatmapDayCount >= 30"
+        v-if="panelVisible('heatmap')"
         class="card"
         :style="panelOrderStyle('heatmap')"
       >
@@ -641,7 +641,6 @@
         </view>
 
         <!-- 各分类的平均值 -->
-        <text class="pie-title">各分类平均</text>
         <!--
           ★ 列名放在表头（用户要求）★
             「日均 / 笔均」只在上方出现一次，下面的每一行只显示数字，
@@ -807,7 +806,7 @@ import { getYearDailyTotals, getBookkeepingYearRange } from '@/api/transaction.j
 import {
   selectionToRange, defaultSelection, selectionLabel,
   customToRange, customRangeLabel, defaultCustomRange, toDayKey,
-  trendBucketOf, dayCountInclusive
+  trendBucketOf
 } from '@/utils/date.js'
 /*
  * 组件管理（面板排序 / 显隐）
@@ -964,15 +963,6 @@ export default {
       dateMode.value === 'custom'
         ? customRangeLabel(customStart.value, customEnd.value)
         : selectionLabel(dateRange.value)
-    )
-
-    /**
-     * 所选区间的天数（含首尾）。
-     * 热力图面板用它决定画不画：少于 30 天整块不显示。
-     * 「全部时间」的 startDay/endDay 是空串 → 0 天 → 不画。
-     */
-    const heatmapDayCount = computed(() =>
-      dayCountInclusive(range.value.startDay, range.value.endDay)
     )
 
     /**
@@ -1480,8 +1470,8 @@ export default {
         average: panelVisible('average'),
         trend: panelVisible('trend'),
         top: panelVisible('top'),
-        // 热力图：区间至少 30 天才查、才画
-        heatmap: panelVisible('heatmap') && heatmapDayCount.value >= 30
+        // 热力图：面板没关就一直查整年数据
+        heatmap: panelVisible('heatmap')
       }
       try {
         const [ov, cats, accs, accTypes, catAvgs, daily, avg, top, heatDaily] = await Promise.all([
@@ -2301,7 +2291,6 @@ export default {
       dailyTrend, averages, topExpenses, overview,
       primaryColor, pageStyle, rangeLabel, range, trendTitle, trendSubtitle, trendUnit, trendBucket,
       heatYear, heatYearData, heatMinYear, heatMaxYear, onHeatYearChange,
-      heatmapDayCount,
       categoryTotal, categoryDonutUri, accountTotal, accountTypeTotal,
       accountViewList, accountViewDonutUri,
       // 图表样式（环形图 / 矩形树图，组件管理里切换）
@@ -2716,14 +2705,6 @@ export default {
 
 /* AI 对话入口已抽成 components/HeaderAction.vue，四页共用同一套样式 */
 
-/* 饼图小标题（按账户 / 按账户类别） */
-.pie-title {
-  font-size: 24rpx;
-  color: var(--app-text-2);
-  display: block;
-  margin: 24rpx 0 8rpx;
-}
-
 /*
  * 卡片标题右侧的分段切换（支出/收入、一级/二级、账户/类别）
  *
@@ -2920,7 +2901,8 @@ export default {
   display: flex;
   align-items: center;
   gap: 14rpx;
-  padding: 0 0 10rpx 28rpx;
+  /* 上面「各分类平均」标题已删除，用上内边距和均值卡拉开距离 */
+  padding: 20rpx 0 10rpx 28rpx;
 }
 
 .cat-avg-head-name {
