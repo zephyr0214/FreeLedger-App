@@ -193,7 +193,7 @@
                   class="ov-subbudget-toggle"
                   @click.stop="toggleSubBudgets"
                 >
-                  <text class="ov-subbudget-toggle-text">子预算 {{ categoryBudgets.length }}项</text>
+                  <text class="ov-subbudget-toggle-text">子预算 {{ categoryBudgets.length }} 项</text>
                   <text
                     class="ov-subbudget-toggle-arrow"
                     :class="{ open: !subBudgetsCollapsed }"
@@ -212,7 +212,7 @@
               class="ov-subbudget-toggle ov-subbudget-toggle-standalone"
               @click.stop="toggleSubBudgets"
             >
-              <text class="ov-subbudget-toggle-text">子预算 {{ categoryBudgets.length }}项</text>
+              <text class="ov-subbudget-toggle-text">子预算 {{ categoryBudgets.length }} 项</text>
               <text
                 class="ov-subbudget-toggle-arrow"
                 :class="{ open: !subBudgetsCollapsed }"

@@ -52,6 +52,8 @@ console.log('=== 月历：右上角切月 + 回到本月 ===')
   )
   check('复用概览的圆钮样式', /class="ov-month-btns"[\s\S]{0,300}?class="ov-month-btn"/.test(home), true)
   check('复用概览的回到本月样式', /class="ov-month-today"/.test(home), true)
+  check('子预算数字两侧空格一致',
+    /子预算 \{\{ categoryBudgets\.length \}\} 项/.test(home), true)
 }
 
 /* ------------------------------------------ 2. 统计排行跳全部交易 */

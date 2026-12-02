@@ -445,11 +445,11 @@ console.log('=== 页面：月预算 / 子预算 / 结转勾选 ===')
   )
   check('只剩一处折叠条（不再单独占一行）', (idx.match(/class="ov-subbudget-toggle"/g) || []).length, 1)
   /*
-   * 文案是「子预算 X项」（用户指定）
-   *   不带中间点、不带空格：脚行右侧空间小，
-   *   字数越少越不会和左边的金额挤在一起。
+   * 文案是「子预算 X 项」（用户最新要求）
+   *   数字两侧都要有空格：之前只有左侧有空格，
+   *   渲染出来是「子预算 3项」，右侧贴太紧。
    */
-  check('折叠文案是「子预算 X项」', /子预算 \{\{ categoryBudgets\.length \}\}项/.test(idx), true)
+  check('折叠文案是「子预算 X 项」', /子预算 \{\{ categoryBudgets\.length \}\} 项/.test(idx), true)
   check('折叠开关绑了切换函数', /@click\.stop="toggleSubBudgets"/.test(idx), true)
   check('子预算列表受折叠控制', /v-if="!subBudgetsCollapsed"/.test(idx), true)
   check('状态存 setting（重启后还记得）', /setSetting\('subBudgetsCollapsed'/.test(idx), true)
