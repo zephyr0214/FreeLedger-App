@@ -2134,9 +2134,44 @@ export default {
      *     （有数据则保持所选区间）
      */
     async function goTxnListWith(filter, type) {
+      /*
+       * ★ 把统计页已经生效的筛选一起带过去（用户反馈的 bug）★
+       *   只在统计页里看某一类时，点排行进全部交易，
+       *   标签 / 分类 / 账户 / 周期这些条件不能丢，否则列表会变多。
+       *
+       *   规则：
+       *     · 标签、周期永远带上；
+       *     · 点分类行时，用这一行的分类覆盖「已选分类」；
+       *     · 点账户行时，保留已选分类，点击的账户覆盖账户条件。
+       */
+      const af = appliedFilter || {}
+      const carried = {}
+      if (Array.isArray(af.tagIds) && af.tagIds.length > 0) {
+        carried.tagIds = af.tagIds.join(',')
+      }
+      if (af.cycleId) carried.cycleId = af.cycleId
+      if (!filter || !filter.categoryId) {
+        if (Array.isArray(af.categoryIds) && af.categoryIds.length > 0) {
+          carried.categoryIds = af.categoryIds.join(',')
+        }
+      }
+      if ((!filter || !filter.accountId) && af.accountId) {
+        carried.accountId = af.accountId
+      }
+
+      const merged = { ...carried, ...(filter || {}) }
       const parts = []
-      for (const [k, v] of Object.entries(filter || {})) {
-        if (v) parts.push(`${k}=${encodeURIComponent(String(v))}`)
+      for (const [k, v] of Object.entries(merged)) {
+        if (!v) continue
+        /*
+         * 多值参数保留逗号（只转义每个 id）：
+         *   列表页按逗号拆分 tagIds / categoryIds，
+         *   把逗号编码成 %2C 后部分平台不会自动解码，会拆不出来。
+         */
+        const val = (k === 'tagIds' || k === 'categoryIds')
+          ? String(v).split(',').map((x) => encodeURIComponent(x)).join(',')
+          : encodeURIComponent(String(v))
+        parts.push(`${k}=${val}`)
       }
       if (type) parts.push(`type=${encodeURIComponent(type)}`)
 
