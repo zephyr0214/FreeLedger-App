@@ -404,7 +404,8 @@
                 月历、概览、最近收支始终同步。
             -->
             <view class="ov-month-left">
-              <text class="section-title">月历</text>
+              <!-- 标题带上年份月份：2026年12月（用户要求，不带「历」字） -->
+              <text class="section-title">{{ calendarTitle }}</text>
               <text
                 v-if="!isCurrentMonth"
                 class="ov-month-today"

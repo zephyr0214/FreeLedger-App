@@ -44,7 +44,7 @@
  *   scripts/test-version.mjs 会核对：
  *     manifest.json 是否同步、次版本号是否等于 SCHEMA_VERSION。
  */
-export const APP_VERSION = '1.26.1'
+export const APP_VERSION = '1.26.2'
 
 /**
  * 三段式版本号（兜底补零）
@@ -167,6 +167,34 @@ export const APP_VERSION_LABEL = `v${APP_VERSION}`
  *   日志是写给用户看的（「修复了…」）。
  */
 export const RELEASES = [
+  {
+    version: '1.26.2',
+    date: '2026-12-02',
+    schemaVersion: 26,
+    sections: [
+      {
+        title: '新增',
+        items: [
+          '组件管理可为分类统计、账户统计、同比 / 环比 / 平均值设置默认显示（一级 / 二级、账户 / 类别、支出 / 收入）'
+        ]
+      },
+      {
+        title: '优化',
+        items: [
+          '首页月历标题显示年月份，右侧增加切月按钮；不在本月时显示「回到本月」',
+          '统计页分类 / 账户排行改为打开全部交易，并携带分类 / 账户、收支方向与当前区间',
+          '本月没有数据时，全部交易页与统计页默认改看近一月',
+          '全部交易滚动到底自动加载下一批 100 条，不再需要点「加载更多」'
+        ]
+      },
+      {
+        title: '修复',
+        items: [
+          '从统计页进入其他页面再返回时不再重置筛选，只有点底部「统计」tab 才重置'
+        ]
+      }
+    ]
+  },
   {
     version: '1.26.1',
     date: '2026-11-30',

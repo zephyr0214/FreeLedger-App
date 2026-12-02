@@ -36,13 +36,18 @@ console.log('=== 月历：右上角切月 + 回到本月 ===')
   const home = read('pages/index/index.vue')
 
   check(
+    '月历标题带年月',
+    /class="section-title">\{\{ calendarTitle \}\}</.test(home),
+    true
+  )
+  check(
     '月历标题后有切月按钮',
-    /class="section-title">月历[\s\S]{0,800}?shiftCalMonth\(-1\)[\s\S]{0,120}?shiftCalMonth\(1\)/.test(home),
+    /class="section-title">\{\{ calendarTitle \}\}[\s\S]{0,800}?shiftCalMonth\(-1\)[\s\S]{0,120}?shiftCalMonth\(1\)/.test(home),
     true
   )
   check(
     '不在本月时显示回到本月',
-    /class="section-title">月历[\s\S]{0,500}?v-if="!isCurrentMonth"[\s\S]{0,120}?backToCurrentMonth/.test(home),
+    /class="section-title">\{\{ calendarTitle \}\}[\s\S]{0,500}?v-if="!isCurrentMonth"[\s\S]{0,120}?backToCurrentMonth/.test(home),
     true
   )
   check('复用概览的圆钮样式', /class="ov-month-btns"[\s\S]{0,300}?class="ov-month-btn"/.test(home), true)
