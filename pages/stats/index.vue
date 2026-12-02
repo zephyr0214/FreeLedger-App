@@ -653,6 +653,8 @@
             <text class="cat-avg-col">日均</text>
             <text class="cat-avg-col">笔均</text>
           </view>
+          <!-- 与行尾箭头等宽，保证两列数字左右对齐 -->
+          <view class="cat-avg-arrow-space" />
         </view>
         <view v-if="categoryAverages.length === 0" class="card-empty">
           <text class="empty-text">{{ rangeLabel }}暂无数据</text>
@@ -663,7 +665,12 @@
               表头已经写明「日均 / 笔均」，行内只保留两个数字金额。
               一级/二级两种模式长得一样，只是数据层级不同。
           -->
-          <view v-for="c in categoryAverages" :key="c.id" class="simple-item cat-avg-item">
+          <view
+            v-for="c in categoryAverages"
+            :key="c.id"
+            class="simple-item cat-avg-item"
+            @click="goAverageCategoryTxns(c)"
+          >
             <view class="rank-dot" :style="{ backgroundColor: c.color }" />
             <text class="simple-name">{{ c.name }}</text>
             <!-- 右侧：日均 + 笔均 两列数字，与表头对齐 -->
@@ -675,6 +682,8 @@
                 <MoneyText :cents="c.avgPerTxn" :type="averageStatType" :size="26" />
               </view>
             </view>
+            <!-- 和分类统计一样：可点进该分类的全部流水 -->
+            <text class="cat-avg-arrow">›</text>
           </view>
         </view>
       </view>
@@ -2231,6 +2240,17 @@ export default {
       goTxnListWith({ accountId: acc.id }, accountStatType.value)
     }
 
+    /**
+     * 平均值分类行 → 该分类在当前区间的全部流水
+     *
+     * 和分类统计同一套跳转：带 categoryId + 平均值面板当前的收支方向 +
+     * 当前日期区间，并保留统计页已生效的其它筛选。
+     */
+    function goAverageCategoryTxns(c) {
+      if (!c || !c.id || c.id === 'none') return
+      goTxnListWith({ categoryId: c.id }, averageStatType.value)
+    }
+
     /** 平均值：切换支出/收入（按当前层级查询） */
     async function switchAverageType(type) {
       if (averageStatType.value === type) return
@@ -2463,7 +2483,7 @@ export default {
       onRangeChange,
       switchCategoryType, switchAccountType, switchAverageType,
       switchCategoryLevel, switchAverageLevel, switchAccountViewMode,
-      goCategoryTxns, goAccountTxns,
+      goCategoryTxns, goAccountTxns, goAverageCategoryTxns,
       switchComparisonType, switchComparisonLevel, switchMomType, switchMomLevel,
       onAddTap, onAddHoldEnd,
       goTxnDetail, goProfile
@@ -3070,6 +3090,20 @@ export default {
   font-size: 20rpx;
   color: var(--app-text-3);
   text-align: left;
+}
+
+/* 行尾箭头与其占位：保证表头和行内两列数字对齐 */
+.cat-avg-arrow-space,
+.cat-avg-arrow {
+  width: 28rpx;
+  flex-shrink: 0;
+  text-align: right;
+}
+
+.cat-avg-arrow {
+  font-size: 30rpx;
+  line-height: 1;
+  color: var(--app-text-3);
 }
 
 /* 单个数值列 */

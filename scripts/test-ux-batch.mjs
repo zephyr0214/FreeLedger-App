@@ -63,6 +63,8 @@ console.log('=== 统计排行 → 全部交易（带条件）===')
 
   check('分类行绑定 goCategoryTxns', /@click="goCategoryTxns\(cat\)"/.test(stats), true)
   check('账户行绑定 goAccountTxns', /@click="goAccountTxns\(acc\)"/.test(stats), true)
+  check('平均值分类行绑定 goAverageCategoryTxns', /@click="goAverageCategoryTxns\(c\)"/.test(stats), true)
+  check('平均值跳转带分类和收支', /goTxnListWith\(\{ categoryId: c\.id \}, averageStatType\.value\)/.test(stats), true)
   check('打开全部交易页', /\/pages\/txn\/list/.test(stats), true)
   check('分类筛选', /categoryId: cat\.id/.test(stats), true)
   check('账户筛选', /accountId: acc\.id/.test(stats), true)
