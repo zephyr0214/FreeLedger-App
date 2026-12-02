@@ -106,8 +106,8 @@ check(
 )
 check('统计页先清空旧条件再合并', /Object\.assign\(appliedFilter, createEmptyTxnFilter\(\), pending\)/.test(statsPage), true)
 check(
-  '重新进入统计页清空筛选并回到本月',
-  /if \(!hadPending && !pendingApplied\) \{[\s\S]*?resetAppliedFilter\(\)[\s\S]*?resetDateToCurrentMonth\(\)/.test(statsPage),
+  '只在 tabBar 进入统计页时清空筛选并回到本月',
+  /if \(!hadPending && !pendingApplied && fromTabClick\) \{[\s\S]*?resetAppliedFilter\(\)[\s\S]*?resetDateToCurrentMonth\(\)/.test(statsPage),
   true
 )
 check(

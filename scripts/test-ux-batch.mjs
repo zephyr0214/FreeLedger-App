@@ -9,6 +9,7 @@ import { join, dirname, resolve } from 'path'
 import { fileURLToPath } from 'url'
 import { parseTxnQueryOptions } from '../api/transaction.js'
 import { STATS_PANEL_DEFS } from '../utils/statsPanels.js'
+import { markStatsTabClick, consumeStatsTabClick } from '../utils/tabEnter.js'
 
 const ROOT = resolve(dirname(fileURLToPath(import.meta.url)), '..')
 const read = (rel) => readFileSync(join(ROOT, rel), 'utf-8')
@@ -81,6 +82,23 @@ console.log('=== 全部交易页支持起止日参数 ===')
   const list = read('pages/txn/list.vue')
   check('列表应用自定义起止日', /q\.startDay && q\.endDay/.test(list), true)
   check('切到自定义模式', /dateMode\.value = 'custom'/.test(list), true)
+}
+
+/* ------------------------------------------ 2b. tabBar 进入才重置 */
+
+console.log('=== 只有 tabBar 进入统计页才重置 ===')
+
+{
+  check('未标记时不重置', consumeStatsTabClick(), false)
+  markStatsTabClick()
+  check('tabBar 点击后消费为真', consumeStatsTabClick(), true)
+  check('标记只消费一次', consumeStatsTabClick(), false)
+
+  const bar = read('components/AppTabBar.vue')
+  check('AppTabBar 点击统计时打标记', /if \(item\.name === 'stats'\) markStatsTabClick\(\)/.test(bar), true)
+  const stats = read('pages/stats/index.vue')
+  check('统计页消费标记', /consumeStatsTabClick\(\)/.test(stats), true)
+  check('返回时保留筛选', /&& fromTabClick\)/.test(stats), true)
 }
 
 /* ------------------------------------------ 3. 本月没数据 → 近一月 */

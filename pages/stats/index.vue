@@ -822,6 +822,7 @@ import {
   createEmptyTxnFilter, countActiveFilters, buildTxnFilterQuery
 } from '@/utils/txnFilter.js'
 import { consumeStatsPayload } from '@/utils/statsFilterNav.js'
+import { consumeStatsTabClick } from '@/utils/tabEnter.js'
 import { getSetting } from '@/api/settings.js'
 import { handleBackPress } from '@/utils/layerStack.js'
 /*
@@ -1957,6 +1958,13 @@ export default {
 
     onShow(async () => {
       pageVisible = true
+      /*
+       * ★ 只有「从 tabBar 点进统计」才重置筛选 ★
+       *   从统计页点进某个页面再返回时，onShow 也会触发；
+       *   这时要保留用户刚才的日期 / 筛选条件。
+       *   标记由 AppTabBar 在点击统计 tab 时写入（见 utils/tabEnter.js）。
+       */
+      const fromTabClick = consumeStatsTabClick()
       if (settingStore.loaded) {
         /*
          * ★ 每次回到本页都要重读面板配置 ★
@@ -1983,7 +1991,7 @@ export default {
           filter: filterQuery.value
         })
         const hadPending = applyPendingStatsFilter()
-        if (!hadPending && !pendingApplied) {
+        if (!hadPending && !pendingApplied && fromTabClick) {
           resetAppliedFilter()
           resetDateToCurrentMonth()
           // 本月没有数据 → 默认改看近一月（有数据保持本月）

@@ -73,6 +73,7 @@ import { ref, computed, watch, onMounted, onUnmounted } from 'vue'
 import { useSettingStore } from '@/stores/setting.js'
 import { TABBAR_ICON_VERSION, glassVars } from '@/utils/theme.js'
 import { hideNativeTabBar } from '@/utils/tabBar.js'
+import { markStatsTabClick } from '@/utils/tabEnter.js'
 import { subscribeLayerOpen } from '@/utils/layerStack.js'
 
 /**
@@ -311,6 +312,13 @@ export default {
        * 否则系统会先画出原生栏，下一页 onShow 才隐藏，中间闪一条白栏。
        */
       hideNativeTabBar()
+      /*
+       * ★ 标记「统计」是用户从 tabBar 主动进入的 ★
+       *   统计页 onShow 靠这个标记区分：
+       *     tabBar 切过来 → 回到默认筛选；
+       *     从子页面返回   → 保留当前筛选。
+       */
+      if (item.name === 'stats') markStatsTabClick()
       try {
         uni.switchTab({ url: item.path })
       } catch (e) {}
