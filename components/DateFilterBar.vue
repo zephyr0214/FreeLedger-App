@@ -125,16 +125,19 @@
       :z-index="CALENDAR_Z_INDEX"
       title="选择日期区间"
       confirm-text="确定"
+      @open="onCalendarOpen"
+      @cancel="onCalendarCancel"
       @confirm="onRangeConfirm"
     />
   </view>
 </template>
 
 <script>
-import { ref, computed, nextTick } from 'vue'
+import { ref, computed, nextTick, watch, onUnmounted } from 'vue'
 import DateRangePicker from '@/components/DateRangePicker.vue'
 import DropdownArrow from '@/components/DropdownArrow.vue'
 import { toDayKey, parseDayKey, shiftDay } from '@/utils/date.js'
+import { pushLayer } from '@/utils/layerStack.js'
 
 /**
  * 时间筛选条（全部交易页 / 统计页共用）
@@ -368,6 +371,67 @@ export default {
       presetOpen.value = false
     }
 
+    /* ---------------------------------------------------- 弹层栈 */
+
+    /**
+     * ★ 侧滑返回 / 返回键先收起弹层（用户反馈）★
+     *
+     * wd-calendar 的区间面板是组件内部弹层，不是独立页面；
+     * 页面 onBackPress 只认 layerStack 里登记过的弹层，
+     * 不登记就会被当成「没弹层」直接退出页面。
+     *
+     * 两处都登记：
+     *   · 自定义筛选左侧的预设下拉（点遮罩可关，但侧滑也需要能关）；
+     *   · wd-calendar 区间面板（open 时登记，cancel / confirm / 卸载时摘掉）。
+     */
+    let presetUnreg = null
+    let calendarUnreg = null
+
+    function unregisterPresetLayer() {
+      if (presetUnreg) {
+        presetUnreg()
+        presetUnreg = null
+      }
+    }
+
+    function unregisterCalendarLayer() {
+      if (calendarUnreg) {
+        calendarUnreg()
+        calendarUnreg = null
+      }
+    }
+
+    watch(presetOpen, (open) => {
+      if (open) {
+        unregisterPresetLayer()
+        presetUnreg = pushLayer(() => closePreset(), 'datePreset')
+      } else {
+        unregisterPresetLayer()
+      }
+    })
+
+    /** 区间日历打开：登记弹层，返回键 / 侧滑先关它 */
+    function onCalendarOpen() {
+      unregisterCalendarLayer()
+      calendarUnreg = pushLayer(() => {
+        if (rangeCalRef.value && typeof rangeCalRef.value.close === 'function') {
+          rangeCalRef.value.close()
+        } else {
+          unregisterCalendarLayer()
+        }
+      }, 'dateRangeCalendar')
+    }
+
+    /** 区间日历取消（点遮罩 / 返回键关掉）：从栈里摘掉 */
+    function onCalendarCancel() {
+      unregisterCalendarLayer()
+    }
+
+    onUnmounted(() => {
+      unregisterPresetLayer()
+      unregisterCalendarLayer()
+    })
+
     /** 点预设格：展开 / 收起 */
     function togglePreset() {
       presetOpen.value = !presetOpen.value
@@ -437,6 +501,7 @@ export default {
      *   提交一个单日区间反而打乱用户的选择）。
      */
     function onRangeConfirm({ value }) {
+      unregisterCalendarLayer()
       const arr = Array.isArray(value) ? value : []
       if (arr.length < 2 || !arr[0] || !arr[1]) return
       commit(tsToDay(arr[0]), tsToDay(arr[1]))
@@ -494,7 +559,7 @@ export default {
       minDate, maxDate, PRESETS,
       activePresetKey, activePresetLabel, rangeText,
       pickMode, onPeriodChange, togglePreset, closePreset, pickPreset, openCalendar,
-      onRangeConfirm,
+      onRangeConfirm, onCalendarOpen, onCalendarCancel,
       collapse
     }
   }

@@ -243,7 +243,15 @@ check(
   /async function openCalendar\(\)[\s\S]{0,900}?rangeValue\.value = [\s\S]{0,300}?await nextTick\(\)[\s\S]{0,200}?\.open\(\)/.test(barCode),
   true
 )
-check('collapse 不再关闭模态区间日历', /rangeCalRef\.value\.close/.test(barCode), false)
+check('collapse 不再关闭模态区间日历', (() => {
+  /*
+   * 只看 collapse() 函数体：
+   * 侧滑收起弹层的 pushLayer 回调里会合法地调用 close()，
+   * 那不是 collapse 的职责，不能按整文件搜索。
+   */
+  const body = (barCode.match(/function collapse\(\)[\s\S]*?\n    \}/) || [])[0] || ''
+  return /rangeCalRef\.value\.close/.test(body)
+})(), false)
 check('open() 有存在性检查', /typeof rangeCalRef\.value\.open === 'function'/.test(barCode), true)
 check('没选日期时给一个合理默认区间', /getMonth\(\) - 1/.test(barCode), true)
 

@@ -110,9 +110,21 @@ console.log('=== 只有 tabBar 进入统计页才重置 ===')
   check('返回时保留筛选', /&& fromTabClick\)/.test(stats), true)
 }
 
-/* ------------------------------------------ 3. 本月没数据 → 近一月 */
+/* ------------------------------------------ 2c. 日期面板侧滑收起 */
 
-console.log('=== 本月无数据默认近一月 ===')
+console.log('=== 自定义日期面板 / 预设下拉可侧滑收起 ===')
+
+{
+  const dfb = read('components/DateFilterBar.vue')
+  check('区间日历打开时登记弹层', /pushLayer\([\s\S]{0,400}?'dateRangeCalendar'/.test(dfb), true)
+  check('日历 open 事件登记', /@open="onCalendarOpen"/.test(dfb), true)
+  check('日历 cancel 事件摘掉', /@cancel="onCalendarCancel"/.test(dfb), true)
+  check('确定时也摘掉', /function onRangeConfirm[\s\S]{0,120}?unregisterCalendarLayer\(\)/.test(dfb), true)
+  check('预设下拉也登记', /'datePreset'/.test(dfb), true)
+  check('卸载时清理', /onUnmounted\(\(\) => \{[\s\S]{0,120}?unregisterCalendarLayer\(\)/.test(dfb), true)
+}
+
+/* ------------------------------------------ 3. 本月没数据 → 近一月 */console.log('=== 本月无数据默认近一月 ===')
 
 {
   const stats = read('pages/stats/index.vue')
