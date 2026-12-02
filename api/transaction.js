@@ -304,6 +304,18 @@ export function parseTxnQueryOptions(options = {}) {
   // 日期要存在且格式正确
   const day = /^\d{4}-\d{2}-\d{2}$/.test(dayRaw) && isRealDay(dayRaw) ? dayRaw : ''
 
+  /*
+   * 自定义区间：?startDay=YYYY-MM-DD&endDay=YYYY-MM-DD
+   *
+   * 统计页的分类 / 账户排行跳「全部交易」时带当前区间；
+   * 跨月 / 自定义区间用 monthKey 表达不了，只能传起止日。
+   * 两个都合法才生效，避免只带一半时把查询范围掐成半天。
+   */
+  const startDayRaw = str(opt.startDay)
+  const endDayRaw = str(opt.endDay)
+  const startDay = /^\d{4}-\d{2}-\d{2}$/.test(startDayRaw) && isRealDay(startDayRaw) ? startDayRaw : ''
+  const endDay = /^\d{4}-\d{2}-\d{2}$/.test(endDayRaw) && isRealDay(endDayRaw) ? endDayRaw : ''
+
   const includeSubcategories = parseBoolFlag(opt.includeSubcategories)
 
   /*
@@ -330,6 +342,8 @@ export function parseTxnQueryOptions(options = {}) {
     cycleId,
     monthKey,
     day,
+    startDay,
+    endDay,
     includeSubcategories,
     /**
      * 是否带了「筛选类」参数。

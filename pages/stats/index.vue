@@ -132,7 +132,7 @@
               v-for="cat in categoryStats"
               :key="cat.id"
               class="rank-item rank-item--link"
-              @click="goCategoryDetail(cat)"
+              @click="goCategoryTxns(cat)"
             >
               <view class="rank-dot" :style="{ backgroundColor: cat.color }" />
               <text class="rank-name">{{ cat.name }}</text>
@@ -143,7 +143,7 @@
               <view class="rank-amount">
                 <MoneyText :cents="cat.amount" :type="categoryStatType" :size="26" />
               </view>
-              <!-- 一级/二级分类都进分类详情页 -->
+              <!-- 一级/二级分类都跳到「全部交易」并带上分类条件 -->
               <text class="rank-arrow">›</text>
             </view>
           </view>
@@ -212,7 +212,7 @@
               :key="acc.key || acc.id"
               class="rank-item"
               :class="{ 'rank-item--link': accountViewMode === 'account' }"
-              @click="onAccountRowTap(acc)"
+              @click="goAccountTxns(acc)"
             >
               <view class="rank-dot" :style="{ backgroundColor: acc.color }" />
               <text class="rank-name">{{ acc.name }}</text>
@@ -223,7 +223,7 @@
               <view class="rank-amount">
                 <MoneyText :cents="acc.amount" :type="accountStatType" :size="26" />
               </view>
-              <!-- 账户类别没有详情页，只在「账户」视图显示箭头 -->
+              <!-- 账户类别没有对应筛选，只在「账户」视图显示箭头 -->
               <text v-if="accountViewMode === 'account'" class="rank-arrow">›</text>
             </view>
           </view>
@@ -803,10 +803,10 @@ import {
 } from '@/api/stats.js'
 import { getEngelFoodIds } from '@/api/engel.js'
 import { listCategories } from '@/api/category.js'
-import { getYearDailyTotals, getBookkeepingYearRange } from '@/api/transaction.js'
+import { getYearDailyTotals, getBookkeepingYearRange, countTransactions } from '@/api/transaction.js'
 import {
   selectionToRange, defaultSelection, selectionLabel,
-  customToRange, customRangeLabel, defaultCustomRange, toDayKey,
+  customToRange, customRangeLabel, defaultCustomRange, toDayKey, toMonthKey,
   trendBucketOf
 } from '@/utils/date.js'
 /*
@@ -1859,6 +1859,60 @@ export default {
       }
     }
 
+    /**
+     * 把组件管理里的「默认显示」套到本页状态上。
+     *
+     * 只设置默认值，不写库：用户在统计页里随手切换只影响当前这次查看。
+     * 调用时机：
+     *   · 首次进入页面（loadPanelSettings 之后）；
+     *   · 组件管理里的默认值真的变了（onShow 对比 defaults 后）。
+     * 这样在统计页切到二级、再切去别的 tab / 回来，不会被强行重置。
+     */
+    function applyPanelDefaults() {
+      const d = statsPanels.value.defaults || {}
+      const c = d.category || {}
+      const a = d.account || {}
+      const av = d.average || {}
+      const cp = d.comparison || {}
+      const mm = d.mom || {}
+      if (c.level) categoryLevel.value = c.level
+      if (c.type) categoryStatType.value = c.type
+      if (a.view) accountViewMode.value = a.view
+      if (a.type) accountStatType.value = a.type
+      if (av.level) averageLevel.value = av.level
+      if (av.type) averageStatType.value = av.type
+      if (cp.level) comparisonLevel.value = cp.level
+      if (cp.type) comparisonType.value = cp.type
+      if (mm.level) momLevel.value = mm.level
+      if (mm.type) momType.value = mm.type
+    }
+
+    /**
+     * 本月没有数据时，统计页默认改看「近一月」（用户要求）。
+     *
+     * 只看「默认的当前月」：用户手动选了别的月份 / 从详情页带条件进来时
+     * 不干预。有数据则保持原来的本月。
+     */
+    async function applyEmptyMonthFallback() {
+      if (dateMode.value !== 'period') return
+      const sel = dateRange.value || {}
+      const now = defaultSelection()
+      if (Number(sel.year) !== now.year || Number(sel.month) !== now.month || Number(sel.day) !== now.day) {
+        return
+      }
+      try {
+        const cnt = await countTransactions({ monthKey: toMonthKey() })
+        if (cnt > 0) return
+      } catch (e) {
+        console.warn('[stats] 检查本月数据失败:', e && e.message)
+        return
+      }
+      const near = defaultCustomRange()
+      dateMode.value = 'custom'
+      customStart.value = near.startDay
+      customEnd.value = near.endDay
+    }
+
     function goProfile() {
       uni.navigateTo({ url: '/pages/settings/profile' })
     }
@@ -1888,7 +1942,9 @@ export default {
     onMounted(async () => {
       if (!settingStore.loaded) await settingStore.load()
       await loadPanelSettings()
-      applyPendingStatsFilter()
+      applyPanelDefaults()
+      const hadPending = applyPendingStatsFilter()
+      if (!hadPending) await applyEmptyMonthFallback()
       await loadAllCategories()
       // 热力图年份边界（最早流水年份 ~ 今年），再交给 loadAll 读整年数据
       await initHeatRange()
@@ -1909,8 +1965,11 @@ export default {
          *   读 setting 是纯内存/一次 KV 查询，代价可以忽略。
          */
         const panelsBefore = JSON.stringify(statsPanels.value)
+        const defaultsBefore = JSON.stringify(statsPanels.value.defaults)
         await loadPanelSettings()
         const panelsChanged = panelsBefore !== JSON.stringify(statsPanels.value)
+        const defaultsChanged = defaultsBefore !== JSON.stringify(statsPanels.value.defaults)
+        if (defaultsChanged) applyPanelDefaults()
 
         /*
          * ★ 重新进入统计页默认清空「更多筛选」并回到本月 ★
@@ -1927,6 +1986,8 @@ export default {
         if (!hadPending && !pendingApplied) {
           resetAppliedFilter()
           resetDateToCurrentMonth()
+          // 本月没有数据 → 默认改看近一月（有数据保持本月）
+          await applyEmptyMonthFallback()
         }
         pendingApplied = false
         const stateChanged = stateBefore !== JSON.stringify({
@@ -2053,31 +2114,78 @@ export default {
     }
 
     /**
-     * 分类排行点击 → 分类详情
+     * 统计排行 → 全部交易（用户要求）
      *
-     * ★ 一级和二级都指到同一个详情页 ★
-     *   category-detail 接收的是分类 id，二级分类同样能查到。
+     * ★ 不再进分类 / 账户详情页 ★
+     *   点一行想看的是「这一项在这个区间里的每一笔流水」，
+     *   所以直接打开全部交易页，并带上分类/账户、收支方向和日期区间。
+     *
+     * ★ 日期怎么带 ★
+     *   · 整月 → monthKey；跨月 → startDay/endDay（列表页支持这两个参数）
+     *   · 目标区间一笔都没有 → 按当前规则退到「近一月」
+     *     （有数据则保持所选区间）
      */
-    function goCategoryDetail(cat) {
+    async function goTxnListWith(filter, type) {
+      const parts = []
+      for (const [k, v] of Object.entries(filter || {})) {
+        if (v) parts.push(`${k}=${encodeURIComponent(String(v))}`)
+      }
+      if (type) parts.push(`type=${encodeURIComponent(type)}`)
+
+      const r = range.value || {}
+      let dateQuery = ''
+      if (r.monthKey) {
+        dateQuery = `monthKey=${encodeURIComponent(r.monthKey)}`
+      } else if (r.startDay && r.endDay) {
+        dateQuery = `startDay=${encodeURIComponent(r.startDay)}&endDay=${encodeURIComponent(r.endDay)}`
+      }
+
+      /*
+       * 目标区间没有数据 → 用「近一月」代替。
+       * 只查日期，不带分类/账户：本月/本段完全没记账时，
+       * 用户点哪一行都看不到东西，换成近一月才符合预期。
+       */
+      try {
+        const probe = r.monthKey
+          ? { monthKey: r.monthKey }
+          : (r.startDay && r.endDay ? { startDay: r.startDay, endDay: r.endDay } : null)
+        if (probe) {
+          const cnt = await countTransactions(probe)
+          if (cnt === 0) {
+            const near = defaultCustomRange()
+            dateQuery = `startDay=${near.startDay}&endDay=${near.endDay}`
+          }
+        }
+      } catch (e) {
+        console.warn('[stats] 检查跳转区间失败:', e && e.message)
+      }
+
+      if (dateQuery) parts.push(dateQuery)
+      const url = `/pages/txn/list${parts.length ? `?${parts.join('&')}` : ''}`
+      uni.navigateTo({ url })
+    }
+
+    /** 分类排行点击 → 该分类（含子类）在当前区间的全部流水 */
+    function goCategoryTxns(cat) {
       /*
        * 'none' 是「分类已删除」的占位 id（见 api/stats.js 的说明），
-       * 没有对应详情页，点了只会打开一个空白页。
+       * 没有可筛的分类，点了只会得到空列表。
        */
       if (!cat || !cat.id || cat.id === 'none') return
-      uni.navigateTo({ url: `/pages/settings/category-detail?id=${cat.id}` })
+      goTxnListWith({ categoryId: cat.id }, categoryStatType.value)
     }
 
     /**
-     * 账户排行点击 → 账户详情
+     * 账户排行点击 → 该账户在当前区间的全部流水
      *
      * ★ 「类别」视图不跳 ★
-     *   那些行的 key 是账户类型（credit / fund…），没有对应详情页；
-     *   点了只会打开一个空页面。所以只在「账户」视图响应。
+     *   那些行的 key 是账户类型（credit / fund…），全部交易页没有
+     *   「账户类别」这个筛选维度，跳过去只会丢掉条件。
      */
-    function onAccountRowTap(acc) {
+    function goAccountTxns(acc) {
       if (accountViewMode.value !== 'account') return
       if (!acc || !acc.id) return
-      uni.navigateTo({ url: `/pages/account/detail?id=${acc.id}` })
+      goTxnListWith({ accountId: acc.id }, accountStatType.value)
     }
 
     /** 平均值：切换支出/收入（按当前层级查询） */
@@ -2312,7 +2420,7 @@ export default {
       onRangeChange,
       switchCategoryType, switchAccountType, switchAverageType,
       switchCategoryLevel, switchAverageLevel, switchAccountViewMode,
-      goCategoryDetail, onAccountRowTap,
+      goCategoryTxns, goAccountTxns,
       switchComparisonType, switchComparisonLevel, switchMomType, switchMomLevel,
       onAddTap, onAddHoldEnd,
       goTxnDetail, goProfile

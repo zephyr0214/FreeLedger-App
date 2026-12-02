@@ -336,13 +336,14 @@ console.log('=== 隐私模式与手动重算已删除 ===')
 
 /* ------------------------------------------ 11. 列表分页 / 暗色 / 测试 */
 
-console.log('=== 全部交易：首屏 100 条 + 手动加载更多 ===')
+console.log('=== 全部交易：首屏 100 条 + 滚动自动追加 ===')
 
 {
   const list = read('pages/txn/list.vue')
   check('每页 100 条', /const PAGE_SIZE = 100/.test(list), true)
-  check('不再随滚动自动追加', /@scrolltolower="loadMore"/.test(list), false)
-  check('使用 HeaderAction 按钮', /<HeaderAction[\s\S]{0,120}加载更多/.test(list), true)
+  check('滚动到底自动加载', /@scrolltolower="onScrollToLower"/.test(list), true)
+  check('提前 300rpx 触发', /:lower-threshold="300"/.test(list), true)
+  check('不再有手动加载更多按钮', /<HeaderAction[\s\S]{0,120}加载更多/.test(list), false)
   check('加载中显示加载态', /loading\s*\?\s*'加载中…'|v-if="loading"[\s\S]{0,80}加载中/.test(list), true)
 }
 

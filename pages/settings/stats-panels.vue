@@ -87,6 +87,57 @@
                 </view>
               </view>
 
+              <!-- 默认显示：一级/二级 -->
+              <view v-if="p.defaults && p.defaults.includes('level')" class="config-row">
+                <text class="config-label">默认层级</text>
+                <view class="seg-toggle seg-toggle--sm">
+                  <text
+                    class="seg-item"
+                    :class="{ active: panelDefault(p.key).level === 'root' }"
+                    @click="onSetDefault(p.key, 'level', 'root')"
+                  >一级</text>
+                  <text
+                    class="seg-item"
+                    :class="{ active: panelDefault(p.key).level === 'sub' }"
+                    @click="onSetDefault(p.key, 'level', 'sub')"
+                  >二级</text>
+                </view>
+              </view>
+
+              <!-- 默认显示：账户/类别 -->
+              <view v-if="p.defaults && p.defaults.includes('view')" class="config-row">
+                <text class="config-label">默认视图</text>
+                <view class="seg-toggle seg-toggle--sm">
+                  <text
+                    class="seg-item"
+                    :class="{ active: panelDefault(p.key).view === 'account' }"
+                    @click="onSetDefault(p.key, 'view', 'account')"
+                  >账户</text>
+                  <text
+                    class="seg-item"
+                    :class="{ active: panelDefault(p.key).view === 'type' }"
+                    @click="onSetDefault(p.key, 'view', 'type')"
+                  >类别</text>
+                </view>
+              </view>
+
+              <!-- 默认显示：支出/收入 -->
+              <view v-if="p.defaults && p.defaults.includes('type')" class="config-row">
+                <text class="config-label">默认收支</text>
+                <view class="seg-toggle seg-toggle--sm">
+                  <text
+                    class="seg-item"
+                    :class="{ active: panelDefault(p.key).type === 'expense' }"
+                    @click="onSetDefault(p.key, 'type', 'expense')"
+                  >支出</text>
+                  <text
+                    class="seg-item"
+                    :class="{ active: panelDefault(p.key).type === 'income' }"
+                    @click="onSetDefault(p.key, 'type', 'income')"
+                  >收入</text>
+                </view>
+              </view>
+
               <view v-if="p.key === 'engel'" class="config-row" @click="openFoodPicker">
                 <text class="config-label">食品分类</text>
                 <view class="config-right">
@@ -187,7 +238,8 @@ import { listCategories } from '@/api/category.js'
 import { getEngelFoodIds, setEngelFoodIds } from '@/api/engel.js'
 import {
   normalizeStatsPanels, visibleStatsPanels, hiddenStatsPanels, moveStatPanel, toggleStatPanel,
-  chartModeOf as readChartMode, setPanelChart
+  chartModeOf as readChartMode, setPanelChart,
+  panelDefaultsOf, setPanelDefaults
 } from '@/utils/statsPanels.js'
 import { isInternalOnlyCategory } from '@/utils/categorySort.js'
 
@@ -362,6 +414,18 @@ export default {
       uni.showToast({ title: mode === 'donut' ? '已切换为环形图' : '已切换为矩形树图', icon: 'none' })
     }
 
+    /** 当前面板的默认显示配置（一级/二级、账户/类别、支出/收入） */
+    function panelDefault(key) {
+      return panelDefaultsOf(panelState.value, key) || {}
+    }
+
+    /** 修改默认显示：即时写库 */
+    async function onSetDefault(key, field, value) {
+      if (panelDefault(key)[field] === value) return
+      await persist(setPanelDefaults(panelState.value, key, { [field]: value }))
+      uni.showToast({ title: '已设为默认', icon: 'none' })
+    }
+
     function openFoodPicker() {
       showFoodPicker.value = true
     }
@@ -409,7 +473,7 @@ export default {
       categories, foodIds, foodPickedText, foodNames,
       foodPickerCategories, showFoodPicker,
       onToggle, onMove, toggleExpand, openFoodPicker, onFoodPicked, goBack,
-      panelChartMode, onSetChart
+      panelChartMode, onSetChart, panelDefault, onSetDefault
     }
   }
 }
@@ -595,6 +659,11 @@ export default {
   padding: 22rpx 24rpx;
   border-radius: 14rpx;
   background-color: var(--app-card-2);
+}
+
+/* 一个面板可能同时有图表样式 / 默认层级 / 默认收支几行，行间留缝 */
+.config-row + .config-row {
+  margin-top: 12rpx;
 }
 
 .config-label {

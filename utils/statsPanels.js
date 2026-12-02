@@ -30,18 +30,19 @@
  * 点开一个空设置区比没有箭头更让人困惑。
  *
  * chart: true 表示这个面板支持「图表样式」配置（环形图 / 矩形树图）。
+ * defaults: 该面板支持记住的默认显示维度（level 一级/二级、view 账户/类别、type 支出/收入）。
  */
 export const STATS_PANEL_DEFS = [
-  { key: 'category',   name: '分类统计',       desc: '哪些分类花得最多',        editable: true,  chart: true },
-  { key: 'account',    name: '账户统计',       desc: '钱从哪出、进到哪',        editable: true,  chart: true },
+  { key: 'category',   name: '分类统计',       desc: '哪些分类花得最多',        editable: true,  chart: true, defaults: ['level', 'type'] },
+  { key: 'account',    name: '账户统计',       desc: '钱从哪出、进到哪',        editable: true,  chart: true, defaults: ['view', 'type'] },
   { key: 'trend',      name: '趋势',           desc: '按天 / 按月的支出走势',   editable: false },
   { key: 'heatmap',    name: '热力图',         desc: '全年每天的支出深浅', editable: false },
-  { key: 'comparison', name: '同比变化',       desc: '与去年同期对比',          editable: false },
-  { key: 'mom',        name: '环比变化',       desc: '与上一周期对比',          editable: false },
+  { key: 'comparison', name: '同比变化',       desc: '与去年同期对比',          editable: true,  defaults: ['level', 'type'] },
+  { key: 'mom',        name: '环比变化',       desc: '与上一周期对比',          editable: true,  defaults: ['level', 'type'] },
   { key: 'engel',      name: '恩格尔系数',     desc: '食品支出占总支出的比例',  editable: true  },
   { key: 'savings',    name: '储蓄率',         desc: '结余占收入的比例',        editable: false },
   { key: 'budget',     name: '预算执行情况',   desc: '这个区间设了多少、用了多少', editable: false },
-  { key: 'average',    name: '平均值',         desc: '日均 / 笔均与各分类均值', editable: false },
+  { key: 'average',    name: '平均值',         desc: '日均 / 笔均与各分类均值', editable: true,  defaults: ['level', 'type'] },
   { key: 'top',        name: '最高的 10 笔消费', desc: '这段时间最大的几笔',    editable: false }
 ]
 
@@ -53,6 +54,28 @@ export const CHART_MODES = ['donut', 'treemap']
 
 /** 默认图表样式：保持老用户观感不变 */
 export const DEFAULT_CHART_MODE = 'donut'
+
+/**
+ * 各面板「默认显示」的出厂值。
+ *
+ * 和统计页原来的硬编码默认保持一致：
+ *   分类/平均/同比环比 → 一级 + 支出
+ *   账户 → 账户视图 + 支出
+ */
+const DEFAULT_PANEL_DEFAULTS = {
+  category: { level: 'root', type: 'expense' },
+  account: { view: 'account', type: 'expense' },
+  comparison: { level: 'root', type: 'expense' },
+  mom: { level: 'root', type: 'expense' },
+  average: { level: 'root', type: 'expense' }
+}
+
+/** 每个默认维度的合法取值 */
+const DEFAULT_FIELD_ENUMS = {
+  level: ['root', 'sub'],
+  view: ['account', 'type'],
+  type: ['expense', 'income']
+}
 
 /** 默认顺序：与统计页原本的渲染顺序一致（老用户升级后观感不变） */
 export const DEFAULT_PANEL_ORDER = STATS_PANEL_DEFS.map((d) => d.key)
@@ -90,10 +113,12 @@ export function getStatsPanelDef(key) {
  *        排到末尾至少不打乱既有顺序，用户想要再自己挪上去。
  *   5. hidden 里只保留合法 key，并且去重；
  *   6. charts 只接受 category / account 两个键、值只能是 donut / treemap，
- *      缺省 / 脏值一律回落 donut（老用户升级后观感不变）。
+ *      缺省 / 脏值一律回落 donut（老用户升级后观感不变）；
+ *   7. defaults 按 DEFAULT_PANEL_DEFAULTS 逐字段校验，
+ *      非法值回落出厂默认，未知面板直接丢弃。
  *
  * @param {any} raw setting 里读出来的原始值
- * @returns {{order:string[], hidden:string[], charts:{category:string, account:string}}}
+ * @returns {{order:string[], hidden:string[], charts:object, defaults:object}}
  *   全新的对象（不共享引用，可安全改动）
  */
 export function normalizeStatsPanels(raw) {
@@ -130,7 +155,22 @@ export function normalizeStatsPanels(raw) {
     charts[key] = CHART_MODES.includes(mode) ? mode : DEFAULT_CHART_MODE
   }
 
-  return { order, hidden, charts }
+  const rawDefaults = src.defaults && typeof src.defaults === 'object' && !Array.isArray(src.defaults)
+    ? src.defaults
+    : {}
+  const defaults = {}
+  for (const [key, base] of Object.entries(DEFAULT_PANEL_DEFAULTS)) {
+    const raw = rawDefaults[key] && typeof rawDefaults[key] === 'object' && !Array.isArray(rawDefaults[key])
+      ? rawDefaults[key]
+      : {}
+    defaults[key] = {}
+    for (const field of Object.keys(base)) {
+      const allowed = DEFAULT_FIELD_ENUMS[field] || []
+      defaults[key][field] = allowed.includes(raw[field]) ? raw[field] : base[field]
+    }
+  }
+
+  return { order, hidden, charts, defaults }
 }
 
 /**
@@ -270,5 +310,36 @@ export function setPanelChart(raw, key, mode) {
   if (!CHART_PANEL_KEYS.includes(key)) return state
   if (!CHART_MODES.includes(mode)) return state
   state.charts[key] = mode
+  return state
+}
+
+/**
+ * 读某个面板的「默认显示」配置。
+ *
+ * @param {any} raw setting 里的 statsPanels
+ * @param {string} key 面板 key
+ * @returns {object|null} 例：{ level:'root', type:'expense' }；不支持的面板返回 null
+ */
+export function panelDefaultsOf(raw, key) {
+  const { defaults } = normalizeStatsPanels(raw)
+  return defaults[key] || null
+}
+
+/**
+ * 修改某个面板的「默认显示」。
+ *
+ * @param {any} raw setting 里的 statsPanels
+ * @param {string} key 面板 key
+ * @param {object} patch 只传要改的字段，如 { level:'sub' }
+ * @returns {object} 归一化后的新状态；不支持的 key / 非法值原样返回
+ */
+export function setPanelDefaults(raw, key, patch = {}) {
+  const state = normalizeStatsPanels(raw)
+  const current = state.defaults[key]
+  if (!current) return state
+  for (const [field, value] of Object.entries(patch || {})) {
+    const allowed = DEFAULT_FIELD_ENUMS[field] || []
+    if (allowed.includes(value)) current[field] = value
+  }
   return state
 }

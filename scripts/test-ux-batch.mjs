@@ -1,0 +1,140 @@
+/**
+ * 2026-12 交互批次：月历切月、统计跳全部交易、空月近一月、滚动加载、组件默认值
+ *
+ *   node scripts/test-ux-batch.mjs
+ */
+
+import { readFileSync } from 'fs'
+import { join, dirname, resolve } from 'path'
+import { fileURLToPath } from 'url'
+import { parseTxnQueryOptions } from '../api/transaction.js'
+import { STATS_PANEL_DEFS } from '../utils/statsPanels.js'
+
+const ROOT = resolve(dirname(fileURLToPath(import.meta.url)), '..')
+const read = (rel) => readFileSync(join(ROOT, rel), 'utf-8')
+
+let pass = 0
+let fail = 0
+
+function check(name, actual, expected) {
+  const a = JSON.stringify(actual)
+  const e = JSON.stringify(expected)
+  if (a === e) {
+    pass++
+  } else {
+    fail++
+    console.log(`FAIL  ${name}\n      实际 ${a}\n      期望 ${e}`)
+  }
+}
+
+/* ------------------------------------------ 1. 月历切月 */
+
+console.log('=== 月历：右上角切月 + 回到本月 ===')
+
+{
+  const home = read('pages/index/index.vue')
+
+  check(
+    '月历标题后有切月按钮',
+    /class="section-title">月历[\s\S]{0,800}?shiftCalMonth\(-1\)[\s\S]{0,120}?shiftCalMonth\(1\)/.test(home),
+    true
+  )
+  check(
+    '不在本月时显示回到本月',
+    /class="section-title">月历[\s\S]{0,500}?v-if="!isCurrentMonth"[\s\S]{0,120}?backToCurrentMonth/.test(home),
+    true
+  )
+  check('复用概览的圆钮样式', /class="ov-month-btns"[\s\S]{0,300}?class="ov-month-btn"/.test(home), true)
+  check('复用概览的回到本月样式', /class="ov-month-today"/.test(home), true)
+}
+
+/* ------------------------------------------ 2. 统计排行跳全部交易 */
+
+console.log('=== 统计排行 → 全部交易（带条件）===')
+
+{
+  const stats = read('pages/stats/index.vue')
+
+  check('分类行绑定 goCategoryTxns', /@click="goCategoryTxns\(cat\)"/.test(stats), true)
+  check('账户行绑定 goAccountTxns', /@click="goAccountTxns\(acc\)"/.test(stats), true)
+  check('打开全部交易页', /\/pages\/txn\/list/.test(stats), true)
+  check('分类筛选', /categoryId: cat\.id/.test(stats), true)
+  check('账户筛选', /accountId: acc\.id/.test(stats), true)
+  check('带收支方向', /goTxnListWith\(\{ categoryId: cat\.id \}, categoryStatType\.value\)/.test(stats), true)
+  check('带当前区间', /monthKey=\$\{encodeURIComponent\(r\.monthKey\)\}/.test(stats), true)
+  check('跨月带起止日', /startDay=\$\{encodeURIComponent\(r\.startDay\)\}&endDay=/.test(stats), true)
+  check('目标区间没数据退近一月', /const cnt = await countTransactions\(probe\)/.test(stats), true)
+  check('不再跳分类详情', /\/pages\/settings\/category-detail\?id=/.test(stats), false)
+  check('不再跳账户详情', /\/pages\/account\/detail\?id=/.test(stats), false)
+}
+
+console.log('=== 全部交易页支持起止日参数 ===')
+
+{
+  const a = parseTxnQueryOptions({ startDay: '2026-01-15', endDay: '2026-02-20' })
+  check('解析 startDay', a.startDay, '2026-01-15')
+  check('解析 endDay', a.endDay, '2026-02-20')
+
+  const bad = parseTxnQueryOptions({ startDay: '2026-02-30', endDay: 'x' })
+  check('非法日期不生效', [bad.startDay, bad.endDay], ['', ''])
+
+  const list = read('pages/txn/list.vue')
+  check('列表应用自定义起止日', /q\.startDay && q\.endDay/.test(list), true)
+  check('切到自定义模式', /dateMode\.value = 'custom'/.test(list), true)
+}
+
+/* ------------------------------------------ 3. 本月没数据 → 近一月 */
+
+console.log('=== 本月无数据默认近一月 ===')
+
+{
+  const stats = read('pages/stats/index.vue')
+  const list = read('pages/txn/list.vue')
+
+  for (const [name, src] of [['统计页', stats], ['全部交易页', list]]) {
+    check(`${name}有近一月回退`, /applyEmptyMonthFallback/.test(src), true)
+    check(`${name}检查本月数据`, /countTransactions\(\{ monthKey: toMonthKey\(\) \}\)/.test(src), true)
+  }
+  check('统计页首次进入就应用回退', /if \(!hadPending\) await applyEmptyMonthFallback\(\)/.test(stats), true)
+  check('统计页 onShow 回到本月后也应用回退', /await applyEmptyMonthFallback\(\)/.test(stats), true)
+  check('列表页正常进入时应用回退', /await applyEmptyMonthFallback\(\)/.test(list), true)
+  check('列表深链不被回退覆盖', /Object\.keys\(urlOptions\.value\)\.length > 0/.test(list), true)
+}
+
+/* ------------------------------------------ 4. 滚动自动加载 */
+
+console.log('=== 全部交易：滚动到底自动加载 ===')
+
+{
+  const list = read('pages/txn/list.vue')
+  check('scroll-view 监听 scrolltolower', /@scrolltolower="onScrollToLower"/.test(list), true)
+  check('提前 300rpx 触发', /:lower-threshold="300"/.test(list), true)
+  check('自动调用 loadMore', /function onScrollToLower\(\)[\s\S]{0,160}?loadMore\(\)/.test(list), true)
+  check('去掉手动加载按钮', /<HeaderAction[\s\S]{0,120}加载更多/.test(list), false)
+  check('不再引入 HeaderAction', /import HeaderAction/.test(list), false)
+}
+
+/* ------------------------------------------ 5. 组件管理默认显示 */
+
+console.log('=== 组件管理：默认显示配置 ===')
+
+{
+  const page = read('pages/settings/stats-panels.vue')
+  check('有默认层级配置', /config-label">默认层级/.test(page), true)
+  check('有默认视图配置', /config-label">默认视图/.test(page), true)
+  check('有默认收支配置', /config-label">默认收支/.test(page), true)
+  check('写入 statsPanels.defaults', /setPanelDefaults/.test(page), true)
+
+  const stats = read('pages/stats/index.vue')
+  check('统计页应用默认值', /function applyPanelDefaults/.test(stats), true)
+  check('首次进入应用', /applyPanelDefaults\(\)/.test(stats), true)
+  check('默认值变化时重应用', /if \(defaultsChanged\) applyPanelDefaults\(\)/.test(stats), true)
+
+  const keys = STATS_PANEL_DEFS.filter((d) => Array.isArray(d.defaults)).map((d) => d.key)
+  check('可配置默认值的面板', keys, ['category', 'account', 'comparison', 'mom', 'average'])
+  check('分类支持层级+收支', STATS_PANEL_DEFS.find((d) => d.key === 'category').defaults, ['level', 'type'])
+  check('账户支持视图+收支', STATS_PANEL_DEFS.find((d) => d.key === 'account').defaults, ['view', 'type'])
+}
+
+console.log(`\n=== 结果: ${pass} 通过 / ${fail} 失败 ===`)
+if (fail > 0) process.exit(1)

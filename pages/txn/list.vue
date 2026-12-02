@@ -66,7 +66,9 @@
     <scroll-view
       class="list-scroll"
       scroll-y
+      :lower-threshold="300"
       @scroll="onListScroll"
+      @scrolltolower="onScrollToLower"
     >
       <view v-if="groups.length === 0" class="empty-wrap">
         <EmptyState
@@ -177,19 +179,13 @@
         </view>
       </view>
 
+      <!--
+        ★ 滚动到底自动追加（用户要求）★
+          不再需要「加载更多」按钮：距离底部 300rpx 内自动查下一批 100 条。
+          这里只保留状态文字，方便用户知道正在加载 / 已到底。
+      -->
       <view v-if="hasMore" class="load-more">
-        <text v-if="loading" class="load-text">加载中…</text>
-        <!--
-          ★ 手动加载更多（用户要求）★
-            首屏 100 条，点一次追加 100 条；不再随滚动自动追加。
-            样式直接复用首页「智能助手」的 HeaderAction 胶囊，
-            保证与首页按钮一致，不另写一套。
-        -->
-        <HeaderAction
-          v-else
-          text="加载更多"
-          @action-click="loadMore"
-        />
+        <text class="load-text">{{ loading ? '加载中…' : '继续上滑加载更多' }}</text>
       </view>
       <view v-else-if="groups.length > 0" class="load-more">
         <text class="load-text">没有更多了</text>
@@ -279,6 +275,7 @@ import { useAccountStore } from '@/stores/account.js'
 import { useTransactionStore } from '@/stores/transaction.js'
 import {
   listTransactions, sumTransactions, sumByDay, parseTxnQueryOptions,
+  countTransactions,
   deleteTransaction, updateTransaction,
   batchDeleteTransactions, batchSetExcludeFlags, batchSetTxnTags
 } from '@/api/transaction.js'
@@ -287,10 +284,9 @@ import { listCategories } from '@/api/category.js'
 import { listTags } from '@/api/tag.js'
 import {
   formatDayHeader, formatTime, selectionToRange, defaultSelection, selectionFromDayKey,
-  customToRange, customRangeLabel, defaultCustomRange, toDayKey
+  customToRange, customRangeLabel, defaultCustomRange, toDayKey, toMonthKey
 } from '@/utils/date.js'
 import TxnIcon from '@/components/TxnIcon.vue'
-import HeaderAction from '@/components/HeaderAction.vue'
 import { isLoanPersonCategory } from '@/api/loan.js'
 import { buildTxnBadges } from '@/utils/txnBadges.js'
 import { commonTagIds, tagDiff } from '@/utils/tagIntersect.js'
@@ -307,7 +303,7 @@ import { createRowPressController } from '@/utils/rowPress.js'
 const PAGE_SIZE = 100
 
 export default {
-  components: { MoneyText, EmptyState, DateFilterBar, TxnFilterSheet, TxnSwipeActions, TxnTagSheet, TxnPanel, TxnBatchBar, AppDialog, UpdateDialog, TxnIcon, HeaderAction },
+  components: { MoneyText, EmptyState, DateFilterBar, TxnFilterSheet, TxnSwipeActions, TxnTagSheet, TxnPanel, TxnBatchBar, AppDialog, UpdateDialog, TxnIcon },
   setup() {
     const settingStore = useSettingStore()
     const accountStore = useAccountStore()
@@ -500,6 +496,15 @@ export default {
     /** scroll-view 滚动：告诉闸门「列表在动」，并撤销进行中的长按 */
     function onListScroll() {
       rowPress.onScroll()
+    }
+
+    /**
+     * 滚动到接近底部：自动加载下一批 100 条（用户要求）
+     * lower-threshold=300 让触发点提前一点，滑动不会卡在底部等。
+     */
+    function onScrollToLower() {
+      if (!hasMore.value || loading.value) return
+      loadMore()
     }
 
     const onRowTouchStart = (txn, e) => rowPress.onTouchStart(txn, e)
@@ -1090,12 +1095,25 @@ export default {
      *                         只看当月会漏掉大半）
      */
     function applyDateFromOptions(q) {
+      /*
+       * 统计页排行跳过来会带自定义起止日（跨月 / 非整月区间）。
+       * 列表页的自定义模式直接用这两个日期，不再走 monthKey。
+       */
+      if (q.startDay && q.endDay) {
+        dateMode.value = 'custom'
+        customStart.value = q.startDay
+        customEnd.value = q.endDay
+        return
+      }
       if (q.day) {
+        dateMode.value = 'period'
         dateRange.value = selectionFromDayKey(q.day)
       } else if (q.monthKey) {
+        dateMode.value = 'period'
         const [y, m] = q.monthKey.split('-').map(Number)
         dateRange.value = { year: y, month: m, day: 0 }
       } else if (q.hasFilter) {
+        dateMode.value = 'period'
         dateRange.value = { year: 0, month: 0, day: 0 }
       }
     }
@@ -1202,6 +1220,35 @@ export default {
       filter.categoryIds = [cid]
     }
 
+    /**
+     * 本月没有数据 → 默认改看「近一月」（用户要求）
+     *
+     * 只在「正常进入全部交易」时生效：
+     *   · 深链带了任何参数（日期 / 筛选）→ 尊重深链；
+     *   · 当前不是默认的本月 → 用户自己选的，不干预。
+     * 有数据则保持原来的本月。
+     */
+    async function applyEmptyMonthFallback() {
+      if (urlOptions.value && Object.keys(urlOptions.value).length > 0) return
+      if (dateMode.value !== 'period') return
+      const sel = dateRange.value || {}
+      const now = defaultSelection()
+      if (Number(sel.year) !== now.year || Number(sel.month) !== now.month || Number(sel.day) !== now.day) {
+        return
+      }
+      try {
+        const cnt = await countTransactions({ monthKey: toMonthKey() })
+        if (cnt > 0) return
+      } catch (e) {
+        console.warn('[txn-list] 检查本月数据失败:', e && e.message)
+        return
+      }
+      const near = defaultCustomRange()
+      dateMode.value = 'custom'
+      customStart.value = near.startDay
+      customEnd.value = near.endDay
+    }
+
     onMounted(async () => {
       if (!settingStore.loaded) await settingStore.load()
       await accountStore.load()
@@ -1214,6 +1261,9 @@ export default {
       if (urlOptions.value) {
         await applyUrlOptions(urlOptions.value)
       }
+
+      // 正常进入且本月一笔都没有 → 近一月
+      await applyEmptyMonthFallback()
 
       mounted.value = true
       await loadFirstPage()
@@ -1306,7 +1356,7 @@ export default {
       isSelected, toggleSelect, exitSelectMode,
       onRowClick, onRowLongPress, onBack,
       // 行手势（长按进多选）—— 见 utils/rowPress.js
-      onRowTouchStart, onRowTouchMove, onRowTouchEnd, onListScroll,
+      onRowTouchStart, onRowTouchMove, onRowTouchEnd, onListScroll, onScrollToLower,
       onSwipeDelete, onSwipeEdit, onSwipeTag, onTxnSaved,
       onBatchDelete, openBatchTag, onBatchExcludeBudget, onBatchPendingReimburse,
       onTagSheetPicked, onTagCreated,
@@ -1647,7 +1697,7 @@ export default {
 }
 
 .load-more {
-  /* 让 HeaderAction 以内容宽度显示成胶囊，而不是撑满整行 */
+  /* 列表底部状态文字：居中显示「加载中 / 继续上滑 / 没有更多」 */
   display: flex;
   justify-content: center;
   align-items: center;

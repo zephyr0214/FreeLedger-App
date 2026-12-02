@@ -396,7 +396,25 @@
         <!-- ④ 月历 -->
         <view class="section">
           <view class="section-head">
-            <text class="section-title">月历</text>
+            <!--
+              ★ 月份切换与概览同款（用户要求）★
+                左侧：标题 + 「回到本月」（不在本月时出现）；
+                右侧：‹ › 两个圆钮，靠右对齐。
+                切换走同一套 shiftCalMonth / backToCurrentMonth，
+                月历、概览、最近收支始终同步。
+            -->
+            <view class="ov-month-left">
+              <text class="section-title">月历</text>
+              <text
+                v-if="!isCurrentMonth"
+                class="ov-month-today"
+                @click="backToCurrentMonth"
+              >回到本月</text>
+            </view>
+            <view class="ov-month-btns">
+              <text class="ov-month-btn" @click="shiftCalMonth(-1)">‹</text>
+              <text class="ov-month-btn" @click="shiftCalMonth(1)">›</text>
+            </view>
           </view>
           <CalendarGrid
             :month-key="txnStore.currentMonth"

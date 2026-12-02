@@ -38,6 +38,8 @@ import {
   getStatsPanelDef,
   chartModeOf,
   setPanelChart,
+  panelDefaultsOf,
+  setPanelDefaults,
   CHART_MODES,
   DEFAULT_CHART_MODE
 } from '../utils/statsPanels.js'
@@ -108,8 +110,13 @@ check('key 无重复', new Set(KEYS).size, KEYS.length)
 check('DEFAULT_PANEL_ORDER 与定义一致', DEFAULT_PANEL_ORDER, KEYS)
 check('每个面板都有 name', STATS_PANEL_DEFS.every((d) => !!d.name), true)
 check('每个面板都有 desc', STATS_PANEL_DEFS.every((d) => !!d.desc), true)
-check('可编辑面板：分类 / 账户 / 恩格尔', STATS_PANEL_DEFS.filter((d) => d.editable).map((d) => d.key), ['category', 'account', 'engel'])
+check('可编辑面板：分类 / 账户 / 同比 / 环比 / 恩格尔 / 平均',
+  STATS_PANEL_DEFS.filter((d) => d.editable).map((d) => d.key),
+  ['category', 'account', 'comparison', 'mom', 'engel', 'average'])
 check('图表可配置面板：分类 / 账户', STATS_PANEL_DEFS.filter((d) => d.chart).map((d) => d.key), ['category', 'account'])
+check('默认维度可配置的面板',
+  STATS_PANEL_DEFS.filter((d) => Array.isArray(d.defaults)).map((d) => d.key),
+  ['category', 'account', 'comparison', 'mom', 'average'])
 check('isStatsPanelKey 认合法 key', isStatsPanelKey('engel'), true)
 check('isStatsPanelKey 拒未知 key', isStatsPanelKey('nope'), false)
 check('isStatsPanelKey 拒空值', isStatsPanelKey(null), false)
@@ -232,6 +239,43 @@ check('CHART_MODES 只有两种', CHART_MODES, ['donut', 'treemap'])
   check('setPanelChart 保留隐藏项', next.hidden, ['engel'])
   check('setPanelChart 未知面板无效', setPanelChart(null, 'trend', 'treemap').charts.category, 'donut')
   check('setPanelChart 非法模式无效', setPanelChart(null, 'category', 'pie').charts.category, 'donut')
+}
+
+/* ==================================== 4c. 默认显示配置 */
+
+console.log('\n=== 4c. 默认显示：一级/二级、账户/类别、支出/收入 ===')
+
+check('默认值出厂配置', normalizeStatsPanels(null).defaults, {
+  category: { level: 'root', type: 'expense' },
+  account: { view: 'account', type: 'expense' },
+  comparison: { level: 'root', type: 'expense' },
+  mom: { level: 'root', type: 'expense' },
+  average: { level: 'root', type: 'expense' }
+})
+check('脏值回落出厂默认', normalizeStatsPanels({
+  defaults: {
+    category: { level: 'sub', type: 'bogus' },
+    account: { view: 'type', type: 'income' }
+  }
+}).defaults, {
+  category: { level: 'sub', type: 'expense' },
+  account: { view: 'type', type: 'income' },
+  comparison: { level: 'root', type: 'expense' },
+  mom: { level: 'root', type: 'expense' },
+  average: { level: 'root', type: 'expense' }
+})
+check('panelDefaultsOf 读分类', panelDefaultsOf({ defaults: { category: { level: 'sub' } } }, 'category').level, 'sub')
+check('panelDefaultsOf 未知面板 → null', panelDefaultsOf(null, 'trend'), null)
+
+{
+  const next = setPanelDefaults({ order: ['top', 'category'], hidden: ['engel'] }, 'category', { level: 'sub', type: 'income' })
+  check('setPanelDefaults 改层级', next.defaults.category.level, 'sub')
+  check('setPanelDefaults 改收支', next.defaults.category.type, 'income')
+  check('setPanelDefaults 保留顺序', next.order, trailingExpected)
+  check('setPanelDefaults 保留隐藏项', next.hidden, ['engel'])
+  check('setPanelDefaults 不动其它面板', next.defaults.account.view, 'account')
+  check('setPanelDefaults 未知面板无效', setPanelDefaults(null, 'trend', { level: 'sub' }).defaults.category.level, 'root')
+  check('setPanelDefaults 非法值无效', setPanelDefaults(null, 'category', { level: 'nope' }).defaults.category.level, 'root')
 }
 
 /* ==================================== 5. visibleStatsPanels */
