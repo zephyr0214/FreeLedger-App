@@ -358,6 +358,7 @@
         :type="comparisonType"
         @update:level="switchComparisonLevel"
         @update:type="switchComparisonType"
+        @select-category="goComparisonCategory"
       />
 
       <StatsComparePanel
@@ -370,6 +371,7 @@
         :type="momType"
         @update:level="switchMomLevel"
         @update:type="switchMomType"
+        @select-category="goMomCategory"
       />
 
       <!--
@@ -2297,6 +2299,18 @@ export default {
       goTxnListWith({ categoryId: c.id }, averageStatType.value)
     }
 
+    /** 同比面板的分类行 → 该分类在当前区间 / 当前筛选下的全部流水 */
+    function goComparisonCategory(c) {
+      if (!c || !c.id || c.id === 'none') return
+      goTxnListWith({ categoryId: c.id }, comparisonType.value)
+    }
+
+    /** 环比面板的分类行 → 该分类在当前区间 / 当前筛选下的全部流水 */
+    function goMomCategory(c) {
+      if (!c || !c.id || c.id === 'none') return
+      goTxnListWith({ categoryId: c.id }, momType.value)
+    }
+
     /** 平均值：切换支出/收入（按当前层级查询） */
     async function switchAverageType(type) {
       if (averageStatType.value === type) return
@@ -2532,6 +2546,7 @@ export default {
       switchCategoryType, switchAccountType, switchAverageType,
       switchCategoryLevel, switchAverageLevel, switchAccountViewMode,
       goCategoryTxns, goAccountTxns, goAverageCategoryTxns,
+      goComparisonCategory, goMomCategory,
       switchComparisonType, switchComparisonLevel, switchMomType, switchMomLevel,
       onAddTap, onAddHoldEnd,
       goTxnDetail, goProfile

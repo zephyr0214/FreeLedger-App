@@ -95,7 +95,7 @@
           </view>
         </view>
 
-        <view v-if="txn.note" class="row row-column">
+        <view v-if="txn.note" class="row note-row">
           <text class="row-label">备注</text>
           <text class="row-note">{{ txn.note }}</text>
         </view>
@@ -485,11 +485,38 @@ export default {
   border-bottom: none;
 }
 
-.row-column {
-  flex-direction: column;
+/*
+ * 备注行：默认「备注」在左、内容靠右同一行；
+ * 内容整体放不下时，整段备注换到下一行并左对齐。
+ *
+ * ★ 为什么用 flex-wrap + space-between ★
+ *   备注不设 flex:1，宽度跟着内容走：
+ *     · 放得下 → 两端对齐，标签在左、备注在右
+ *     · 放不下 → flex-wrap 把整个备注换到下一行；
+ *       这一行只有备注一个 flex 项，space-between 从行首开始
+ *   这样既不会把备注挤成右侧窄柱，也能在换行后严格左对齐。
+ */
+.note-row {
+  display: flex;
+  flex-wrap: wrap;
   align-items: flex-start;
+  justify-content: space-between;
+  gap: 8rpx 20rpx;
   padding: 20rpx 0;
-  gap: 8rpx;
+}
+
+.note-row .row-label {
+  display: block;
+  line-height: 1.6;
+}
+
+.note-row .row-note {
+  min-width: 0;
+  max-width: 100%;
+  text-align: left;
+  line-height: 1.6;
+  white-space: pre-wrap;
+  word-break: break-word;
 }
 
 /*

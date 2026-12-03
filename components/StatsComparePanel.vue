@@ -116,6 +116,8 @@
           v-for="c in sortedCategories"
           :key="c.id"
           class="cmp-row"
+          :class="{ 'cmp-row--link': c.id && c.id !== 'none' }"
+          @click="$emit('select-category', c)"
         >
           <view class="rank-dot" :style="{ backgroundColor: c.color }" />
           <text class="cmp-row-name ellipsis">{{ c.name }}</text>
@@ -146,6 +148,11 @@
               }"
             />
           </view>
+          <!-- 和分类统计排行一样：点击分类看该分类的全部流水 -->
+          <text
+            v-if="c.id && c.id !== 'none'"
+            class="cmp-row-chevron"
+          >›</text>
         </view>
       </view>
 
@@ -191,7 +198,7 @@ export default {
     /** 收支方向：'expense' / 'income' */
     type: { type: String, default: 'expense' }
   },
-  emits: ['update:level', 'update:type'],
+  emits: ['update:level', 'update:type', 'select-category'],
   setup(props, { emit }) {
     function pickLevel(v) {
       if (v !== props.level) emit('update:level', v)
@@ -496,6 +503,19 @@ export default {
 
 .cmp-row:last-child {
   border-bottom: none;
+}
+
+.cmp-row--link:active {
+  opacity: 0.6;
+}
+
+.cmp-row-chevron {
+  flex-shrink: 0;
+  width: 18rpx;
+  font-size: 22rpx;
+  line-height: 1;
+  color: var(--app-text-3);
+  text-align: center;
 }
 
 /* 分类名：超长省略（已有 .ellipsis），宽度固定 */
