@@ -114,8 +114,21 @@ console.log('=== 只有 tabBar 进入统计页才重置 ===')
   check('返回时保留筛选', /&& fromTabClick\)/.test(stats), true)
 }
 
-/* ------------------------------------------ 2c. 日期面板侧滑收起 */
+/* ------------------------------------------ 2b2. 主页面头部压缩 */
 
+console.log('=== 四个主页面头部：删日期、缩头像、降高度 ===')
+
+{
+  const header = read('components/AppHeader.vue')
+  const home = read('pages/index/index.vue')
+  check('不再渲染日期 / 星期', /date-line|weekdayLabel/.test(header), false)
+  check('头部高度 72rpx', /\.header-inner \{[^}]*height:\s*72rpx/.test(header), true)
+  check('头像 56rpx', /avatar-placeholder \{[^}]*width:\s*56rpx[\s\S]{0,60}?height:\s*56rpx/.test(header), true)
+  check('wd-avatar 也缩到 56rpx', /size="56rpx"/.test(header), true)
+  check('首页不再传 show-date', /show-date/.test(home), false)
+}
+
+/* ------------------------------------------ 2c. 日期面板侧滑收起 */
 console.log('=== 自定义日期面板 / 预设下拉可侧滑收起 ===')
 
 {

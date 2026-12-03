@@ -6,7 +6,7 @@
         <wd-avatar
           v-if="avatarUrl"
           :src="avatarUrl"
-          size="72rpx"
+          size="56rpx"
           shape="round"
         />
         <view v-else class="avatar-placeholder" :style="{ backgroundColor: primaryColor }">
@@ -14,10 +14,9 @@
         </view>
       </view>
 
-      <!-- 中间：问候语 + 日期 -->
+      <!-- 中间：只保留问候语（日期 / 星期已删除，用户要求） -->
       <view class="header-center">
         <text class="greeting">{{ greeting }}</text>
-        <text class="date-line">{{ dateText }}</text>
       </view>
 
       <!-- 右侧：页面专属操作 -->
@@ -31,15 +30,12 @@
 <script>
 import { computed } from 'vue'
 import { useSettingStore } from '@/stores/setting.js'
-import { toDayKey, weekdayLabel } from '@/utils/date.js'
 
 export default {
   name: 'AppHeader',
   props: {
     /** 自定义问候语，默认按当前时段生成 */
-    greetingText: { type: String, default: '' },
-    /** 是否显示日期 */
-    showDate: { type: Boolean, default: true }
+    greetingText: { type: String, default: '' }
   },
   emits: ['avatar-click'],
   setup(props) {
@@ -59,13 +55,6 @@ export default {
       return `${base}，${settingStore.nickname}`
     })
 
-    const dateText = computed(() => {
-      if (!props.showDate) return ''
-      const today = toDayKey()
-      const d = new Date()
-      return `${d.getMonth() + 1}月${d.getDate()}日 ${weekdayLabel(today)}`
-    })
-
     const avatarUrl = computed(() => settingStore.avatar)
 
     const avatarText = computed(() => {
@@ -75,7 +64,7 @@ export default {
 
     const primaryColor = computed(() => settingStore.primaryColor)
 
-    return { statusBarHeight, greeting, dateText, avatarUrl, avatarText, primaryColor }
+    return { statusBarHeight, greeting, avatarUrl, avatarText, primaryColor }
   }
 }
 </script>
@@ -93,20 +82,12 @@ export default {
   display: flex;
   align-items: center;
   /*
-   * ★ 从 120rpx 收到 96rpx（用户本轮第 3 条）★
-   *   用户原话：「希望四个主页面最上方的头像、昵称和按钮，
-   *   整体高度也能矮一点」。
-   *
-   *   ★ 为什么能收到 96rpx ★
-   *     头像 72rpx 是最高的元素，96 - 72 = 24，上下各 12rpx 留白，
-   *     仍然比头像高一圈，不会贴边。
-   *
-   *   ★ 为什么不连头像一起缩 ★
-   *     72rpx 是头像的经典尺寸（再小就看不清头像里的字）；
-   *     而且用户说的是「整体高度」，不是「头像变小」。
+   * ★ 高度 72rpx（用户要求继续压缩）★
+   *   日期 / 星期那行删掉后，中间只剩问候语一行；
+   *   头像同步缩到 56rpx，72 - 56 = 16，上下各 8rpx 留白。
    */
-  height: 96rpx;
-  gap: 20rpx;
+  height: 72rpx;
+  gap: 16rpx;
 }
 
 .header-left {
@@ -114,8 +95,8 @@ export default {
 }
 
 .avatar-placeholder {
-  width: 72rpx;
-  height: 72rpx;
+  width: 56rpx;
+  height: 56rpx;
   border-radius: 50%;
   display: flex;
   align-items: center;
@@ -124,7 +105,7 @@ export default {
 
 .avatar-text {
   color: #ffffff;
-  font-size: 32rpx;
+  font-size: 26rpx;
   font-weight: 600;
 }
 
@@ -137,17 +118,10 @@ export default {
 }
 
 .greeting {
-  font-size: 32rpx;
+  font-size: 30rpx;
   font-weight: 600;
   color: var(--app-text);
   line-height: 1.3;
-}
-
-.date-line {
-  font-size: 24rpx;
-  color: var(--app-text-3);
-  line-height: 1.3;
-  margin-top: 4rpx;
 }
 
 .header-right {

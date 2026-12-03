@@ -17,7 +17,6 @@
     <block v-else>
       <AppHeader
         :greeting-text="selectMode ? `已选 ${selectedIds.length} 笔` : ''"
-        :show-date="!selectMode"
         @avatar-click="goProfile"
       >
         <template #right>

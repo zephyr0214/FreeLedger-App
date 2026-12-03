@@ -106,14 +106,17 @@ console.log('=== tabBar 配色（自绘底栏）===')
 check('浅色下 tabBar 文字色加深', TABBAR_FONT_COLOR_LIGHT, '#646566')
 check('深色下 tabBar 文字色', TABBAR_FONT_COLOR_DARK, '#A1A1A6')
 
-/* --------------- 选中态仍要醒目（已去掉文字） --------------- */
+/* --------------- 选中态醒目（文字加回但缩小） --------------- */
 {
   const tabbarCode = readFileSync(join(process.cwd(), 'components/AppTabBar.vue'), 'utf-8')
-  // 没有文字后，选中态靠图标透明度 / 缩放 + 滑块底色一起表达
   check('选中图标完全不透明',
     /\.tab-item\.active \.tab-icon \{[^}]*opacity:\s*1/.test(tabbarCode), true)
   check('选中图标恢复原始大小',
     /\.tab-item\.active \.tab-icon \{[^}]*transform:\s*scale\(1\)/.test(tabbarCode), true)
+  check('选中文字用主题色',
+    /\.tab-item\.active \.tab-text \{[^}]*color:\s*var\(--app-primary\)/.test(tabbarCode), true)
+  check('底栏文字字号 18rpx',
+    /\.tab-text\s*\{[^}]*font-size:\s*18rpx/.test(tabbarCode), true)
 }
 
 /* ---------------- tabBar 字号 / 图标尺寸 ----------------
@@ -136,7 +139,7 @@ check('深色下 tabBar 文字色', TABBAR_FONT_COLOR_DARK, '#A1A1A6')
 
   // 真正的视觉尺寸在自绘组件里，这条必须盯着
   const tabbarCode = readFileSync(join(process.cwd(), 'components/AppTabBar.vue'), 'utf-8')
-  check('自绘底栏图标 48rpx', /\.tab-icon\s*\{[^}]*width:\s*48rpx/.test(tabbarCode), true)
+  check('自绘底栏图标 42rpx', /\.tab-icon\s*\{[^}]*width:\s*42rpx/.test(tabbarCode), true)
   check('自绘底栏高度 96rpx', /\.tabbar\s*\{[^}]*height:\s*96rpx/.test(tabbarCode), true)
   check('+ 按钮与底栏同高', /\.tab-add\s*\{[^}]*height:\s*96rpx/.test(tabbarCode), true)
 
@@ -216,7 +219,7 @@ check('深色下 tabBar 文字色', TABBAR_FONT_COLOR_DARK, '#A1A1A6')
   check('滑块没有真实动画名', /animation:\s*(?!none)\w/.test(sliderBlock), false)
   check('没有 slider-pop 关键帧', /@keyframes slider-pop/.test(tabbarCode), false)
   check('图标没有 transition', /\.tab-icon\s*\{[^}]*transition:/.test(tabbarCode), false)
-  check('底栏不再显示文字', /class="tab-text"/.test(tabbarCode), false)
+  check('底栏文字 18rpx 且存在', /class="tab-text"/.test(tabbarCode) && /\.tab-text\s*\{[^}]*font-size:\s*18rpx/.test(tabbarCode), true)
   // 跨页位置记忆也一并删除（注释里说明历史是允许的，但不能有 state/action）
   const uiSrc = readFileSync(join(process.cwd(), 'stores/ui.js'), 'utf-8')
   check('store 没有 lastTabIndex 状态', /lastTabIndex:\s*-?\d/.test(uiSrc), false)
@@ -300,8 +303,8 @@ check('深色下 tabBar 文字色', TABBAR_FONT_COLOR_DARK, '#A1A1A6')
   // 文案里不应再残留「· 」前缀（会和 1. 2. 3. 重复）
   check('文案不再带·前缀', /'· /.test(aboutSrc), false)
 
-  /* ★ 高度与图标匹配 ★
-   *   去掉文字后胶囊收到 96rpx（96rpx 以下会显得扁、icon 顶边）。
+  /* ★ 高度与图标 + 小字匹配 ★
+   *   96rpx 胶囊里放 42rpx 图标 + 18rpx 文字，上下仍有余量。
    *   锁一个下限，防止后续被改得比图标还矮。
    */
   const pillH = (tabbarCode.match(/\.tabbar\s*\{[^}]*height:\s*(\d+)rpx/) || [])[1]

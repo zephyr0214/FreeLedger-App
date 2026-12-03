@@ -33,7 +33,6 @@
           :key="item.name"
           class="tab-item"
           :class="{ active: item.active }"
-          :aria-label="item.text"
           @click="onTabClick(item)"
         >
           <image
@@ -41,6 +40,7 @@
             :src="iconOf(item)"
             mode="aspectFit"
           />
+          <text class="tab-text">{{ item.text }}</text>
         </view>
       </view>
 
@@ -565,9 +565,10 @@ export default {
  *   曲率 = 直径的一半。pill 用 999rpx 后半径也自动等于高度的一半，
  *   两端正好是半圆，和圆按钮的弧度看起来才是一套的。
  *
- * ★ 高度 96rpx（用户要求降低）★
- *   去掉文字后不再需要「48 图标 + 24 文字 + 留白」的空间，
- *   只留图标和上下呼吸位，整体比原来矮 32rpx。
+ * ★ 高度保持 96rpx（用户要求）★
+ *   文字加回来了，但字号压到 18rpx：
+ *   42 图标 + 2 间距 + 18 文字 ≈ 62rpx，96rpx 仍能从容放下，
+ *   整体高度维持上一版降低后的尺寸。
  *
  * ★ 宽度 560rpx（不撑满，但也不抠）★
  *   4 格各 136rpx，图标居中不挤；
@@ -679,9 +680,10 @@ export default {
 
 /*
  * 图标尺寸
- * ★ 48rpx ≈ 24px ★
- *   去掉文字后图标是唯一内容，48rpx 在 96rpx 的胶囊里上下留白正好。
- *   原生素材是 81px 画布，缩到 48rpx 仍然清晰。
+ * ★ 42rpx ≈ 21px ★
+ *   96rpx 的胶囊里要同时放图标 + 一行小字：
+ *   42 + 2（间距）+ 18 ≈ 62rpx，上下还有余量。
+ *   原生素材是 81px 画布，缩到 42rpx 仍然清晰。
  *
  * ★ 硬切，无过渡 ★
  *   用户要求「删除滑块动效，硬切即可」，所以图标也不再做
@@ -690,8 +692,8 @@ export default {
  *   它不产生动画，只是让选中项更突出。
  */
 .tab-icon {
-  width: 48rpx;
-  height: 48rpx;
+  width: 42rpx;
+  height: 42rpx;
   pointer-events: none;
   opacity: 0.82;
   transform: scale(0.94);
@@ -700,6 +702,20 @@ export default {
 .tab-item.active .tab-icon {
   opacity: 1;
   transform: scale(1);
+}
+
+/* 文字加回来，但缩小到 18rpx（用户要求：高度不变、字小一点） */
+.tab-text {
+  margin-top: 2rpx;
+  font-size: 18rpx;
+  line-height: 1;
+  color: var(--app-text-3);
+  pointer-events: none;
+}
+
+.tab-item.active .tab-text {
+  color: var(--app-primary);
+  font-weight: 600;
 }
 
 /* ------------------------------------------------------ + 按钮 */
