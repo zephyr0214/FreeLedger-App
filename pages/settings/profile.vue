@@ -380,6 +380,10 @@ export default {
  *   2 列时每格约 300rpx，横排更省高度，6 项只占 3 行。
  *   gap 16rpx，两列各占一半减去半个 gap 才能正好排满一行；
  *   写死 50% 会让第二列换行。
+ *
+ * ★ 底色 / 圆角 / 描边 / 阴影交给全局卡片材质（App.vue）★
+ *   这里只保留网格与内边距，保证和全 App 其它卡片一致，
+ *   深色模式也不用在页面里再写一份。
  */
 .stats-grid {
   display: flex;
@@ -391,8 +395,6 @@ export default {
 .stat-cell {
   width: calc(50% - 8rpx);
   box-sizing: border-box;
-  background-color: var(--app-card);
-  border-radius: 20rpx;
   padding: 22rpx 24rpx;
   display: flex;
   flex-direction: row;

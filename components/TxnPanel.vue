@@ -366,6 +366,8 @@
       :min-date="minDate"
       :max-date="maxDate"
       :with-cell="false"
+      @open="onCalendarOpen"
+      @cancel="onCalendarCancel"
       @confirm="onCalendarConfirm"
     />
 
@@ -382,6 +384,8 @@
       v-model="timePickerValue"
       type="time"
       title="选择时间"
+      @open="onTimePickerOpen"
+      @cancel="onTimePickerCancel"
       @confirm="onTimeConfirm"
     >
       <view class="time-picker-anchor" />
@@ -1088,6 +1092,61 @@ export default {
       form.tag_ids = form.tag_ids.filter((t) => t !== id)
     }
 
+    /*
+     * ★ 日期 / 时间弹层也要登记弹层栈（用户反馈）★
+     *   wd-calendar 和 wd-datetime-picker 的弹层是组件内部状态，
+     *   不登记的话，侧滑返回会被当成「记账面板是唯一弹层」而整个收回，
+     *   用户刚点的日期面板反而看不见了。
+     *   open 时登记、cancel / confirm / 卸载时摘掉；
+     *   返回键关闭时优先调用组件自己的 close()，让弹层动画和状态一致。
+     */
+    let calendarUnreg = null
+    let timePickerUnreg = null
+
+    function unregisterCalendarLayer() {
+      if (calendarUnreg) {
+        calendarUnreg()
+        calendarUnreg = null
+      }
+    }
+
+    function unregisterTimePickerLayer() {
+      if (timePickerUnreg) {
+        timePickerUnreg()
+        timePickerUnreg = null
+      }
+    }
+
+    function onCalendarOpen() {
+      unregisterCalendarLayer()
+      calendarUnreg = pushLayer(() => {
+        if (calendarRef.value && typeof calendarRef.value.close === 'function') {
+          calendarRef.value.close()
+        } else {
+          unregisterCalendarLayer()
+        }
+      }, 'txnCalendar')
+    }
+
+    function onCalendarCancel() {
+      unregisterCalendarLayer()
+    }
+
+    function onTimePickerOpen() {
+      unregisterTimePickerLayer()
+      timePickerUnreg = pushLayer(() => {
+        if (timePickerRef.value && typeof timePickerRef.value.close === 'function') {
+          timePickerRef.value.close()
+        } else {
+          unregisterTimePickerLayer()
+        }
+      }, 'txnTimePicker')
+    }
+
+    function onTimePickerCancel() {
+      unregisterTimePickerLayer()
+    }
+
     function openCalendar() {
       calendarValue.value = new Date(`${form.occurred_day}T12:00:00`).getTime()
       if (calendarRef.value && typeof calendarRef.value.open === 'function') {
@@ -1098,6 +1157,7 @@ export default {
     function onCalendarConfirm({ value }) {
       const d = new Date(value)
       form.occurred_day = toDayKey(d)
+      unregisterCalendarLayer()
     }
 
     /** 打开时间选择器 */
@@ -1111,6 +1171,7 @@ export default {
     /** 确认时间 */
     function onTimeConfirm({ value }) {
       form.occurred_time = value || currentTimeText()
+      unregisterTimePickerLayer()
     }
 
     async function loadOptions() {
@@ -1522,6 +1583,8 @@ export default {
         if (sheetUnregisters[k]) sheetUnregisters[k]()
         sheetUnregisters[k] = null
       })
+      unregisterCalendarLayer()
+      unregisterTimePickerLayer()
     })
 
     /* ------------------------------------------------------ 生命周期 */
@@ -1627,8 +1690,9 @@ export default {
       timePickerRef, timePickerValue, openTimePicker, onTimeConfirm,
       catIconStyle, isSameDay, switchType, pickCategory, pickDay,
       openAccountPicker, openToAccountPicker, openTagPicker, openCalendar,
+      onCalendarOpen, onCalendarCancel, onTimePickerOpen, onTimePickerCancel,
       onAccountPicked, onToAccountPicked, removeTag,
-      onCalendarConfirm, onFinish, onSave, onClose
+      onCalendarConfirm, onTimeConfirm, onFinish, onSave, onClose
     }
   }
 }

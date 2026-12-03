@@ -627,7 +627,9 @@ body .app-page .group > .group-list,
 body .app-page .txn-setting-card,
 body .app-page .preset-grid,
 body .app-page .prose-card,
-body .app-page .rel-card {
+body .app-page .rel-card,
+body .app-page .stat-cell,
+body .app-page .heat-card {
   background-color: var(--app-card, #ffffff);
   border: 1rpx solid var(--app-line, #ebedf0);
   border-radius: 24rpx;
@@ -686,7 +688,9 @@ body .app-page.wot-theme-dark .group > .group-list,
 body .app-page.wot-theme-dark .txn-setting-card,
 body .app-page.wot-theme-dark .preset-grid,
 body .app-page.wot-theme-dark .prose-card,
-body .app-page.wot-theme-dark .rel-card {
+body .app-page.wot-theme-dark .rel-card,
+body .app-page.wot-theme-dark .stat-cell,
+body .app-page.wot-theme-dark .heat-card {
   background-color: var(--app-card, #1c1c1e);
   border-color: rgba(255, 255, 255, 0.07);
   box-shadow:

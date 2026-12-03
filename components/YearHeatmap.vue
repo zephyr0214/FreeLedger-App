@@ -165,17 +165,23 @@ export default {
 <style scoped>
 .heat-card {
   background-color: var(--app-card);
-  border-radius: 20rpx;
+  border-radius: 24rpx;
   padding: 24rpx;
   margin-top: 24rpx;
+  box-sizing: border-box;
 }
 
-/* 嵌入统计页卡片：外层已有背景 / 内边距，这里全部让出去 */
+/*
+ * 嵌入统计页卡片：外层已有背景 / 内边距 / 描边，
+ * 这里连全局卡片材质一起让出去，否则会多出一圈边框和阴影。
+ */
 .heat-card.is-embedded {
   background-color: transparent;
+  border: none;
   border-radius: 0;
   padding: 0;
   margin-top: 0;
+  box-shadow: none;
 }
 
 .heat-head {

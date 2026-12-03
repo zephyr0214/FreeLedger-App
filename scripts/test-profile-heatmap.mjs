@@ -120,6 +120,29 @@ console.log('=== 年度热力图：两块 GitHub 网格 ===')
   check('按 year_key 过滤', /getDailyTotalsByWhere\('year_key = \?'/.test(api), true)
   check('有记账年份范围接口', /export async function getBookkeepingYearRange/.test(api), true)
   check('范围取最早流水年份', /SELECT MIN\(occurred_day\)/.test(api), true)
+
+  /*
+   * ★ 卡片材质与全 App 统一 ★
+   *   个人信息页的统计格和热力图原来各写 20rpx 圆角、无描边，
+   *   和设置页其它卡片放在一起像另一种控件。
+   *   现在统一由 App.vue 的全局卡片材质提供底色 / 描边 / 圆角 / 阴影；
+   *   统计页的嵌入模式必须把描边和阴影再让出去，避免双层边框。
+   */
+  const app = read('App.vue')
+  check('统计格纳入全局卡片材质', /body \.app-page \.stat-cell/.test(app), true)
+  check('热力图纳入全局卡片材质', /body \.app-page \.heat-card/.test(app), true)
+  check('深色模式也覆盖统计格', /wot-theme-dark \.stat-cell/.test(app), true)
+  check('深色模式也覆盖热力图', /wot-theme-dark \.heat-card/.test(app), true)
+  check(
+    '嵌入统计页时去掉描边',
+    /\.heat-card\.is-embedded \{[^}]*border: none/.test(heat),
+    true
+  )
+  check(
+    '嵌入统计页时去掉阴影',
+    /\.heat-card\.is-embedded \{[^}]*box-shadow: none/.test(heat),
+    true
+  )
 }
 
 /* ------------------------------------------ 5. 纯函数：阈值 / 分块 / 动态范围 */

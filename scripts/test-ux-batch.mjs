@@ -139,6 +139,21 @@ console.log('=== 自定义日期面板 / 预设下拉可侧滑收起 ===')
   check('确定时也摘掉', /function onRangeConfirm[\s\S]{0,120}?unregisterCalendarLayer\(\)/.test(dfb), true)
   check('预设下拉也登记', /'datePreset'/.test(dfb), true)
   check('卸载时清理', /onUnmounted\(\(\) => \{[\s\S]{0,120}?unregisterCalendarLayer\(\)/.test(dfb), true)
+
+  /*
+   * ★ 记账面板的日期 / 时间弹层同样要登记 ★
+   *   它们是 wd-calendar / wd-datetime-picker 的内部弹层，
+   *   不登记的话侧滑返回会把整个记账面板收掉，日期弹层跟着消失。
+   */
+  const panel = read('components/TxnPanel.vue')
+  check('记账面板日历 open 时登记', /@open="onCalendarOpen"/.test(panel), true)
+  check('记账面板日历 cancel 时摘掉', /@cancel="onCalendarCancel"/.test(panel), true)
+  check('记账面板日历有独立 key', /'txnCalendar'/.test(panel), true)
+  check('记账面板时间 open 时登记', /@open="onTimePickerOpen"/.test(panel), true)
+  check('记账面板时间 cancel 时摘掉', /@cancel="onTimePickerCancel"/.test(panel), true)
+  check('记账面板时间有独立 key', /'txnTimePicker'/.test(panel), true)
+  check('返回键优先调用日历 close()', /calendarRef\.value\.close\(\)/.test(panel), true)
+  check('返回键优先调用时间 close()', /timePickerRef\.value\.close\(\)/.test(panel), true)
 }
 
 /* ------------------------------------------ 3. 本月没数据 → 近一月 */console.log('=== 本月无数据默认近一月 ===')
