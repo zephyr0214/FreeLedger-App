@@ -40,6 +40,13 @@
             :src="iconOf(item)"
             mode="aspectFit"
           />
+          <!--
+            ★ 图标和文字之间用显式占位块，而不是 <text> 的 margin-top ★
+              部分 Android WebView 对行内 <text> 的垂直 margin 处理不一致，
+              改 margin 可能完全看不出变化；空 view 参与 flex 布局，
+              高度一定生效。
+          -->
+          <view class="tab-icon-gap" />
           <text class="tab-text">{{ item.text }}</text>
         </view>
       </view>
@@ -704,10 +711,17 @@ export default {
   transform: scale(1);
 }
 
+/* 图标与文字的间距：用空 view 占位，保证所有 WebView 都生效 */
+.tab-icon-gap {
+  width: 1rpx;
+  height: 20rpx;
+  flex-shrink: 0;
+  pointer-events: none;
+}
+
 /* 文字加回来，但缩小到 18rpx（用户要求：高度不变、字小一点） */
-/* 图标与文字的间距按用户要求放到 20rpx（42 + 20 + 18 = 80rpx，胶囊 96rpx 仍放得下） */
 .tab-text {
-  margin-top: 20rpx;
+  margin-top: 0;
   font-size: 18rpx;
   line-height: 1;
   color: var(--app-text-3);
