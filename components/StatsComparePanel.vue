@@ -407,10 +407,20 @@ export default {
  *   两个结论是同一层的，并排能一眼对照；上下堆会让第二项掉出首屏。
  */
 .cmp-top {
+  position: relative;
   display: flex;
   align-items: stretch;
-  padding: 12rpx 0 24rpx;
-  border-bottom: 1rpx solid var(--app-line);
+  padding: 6rpx 0 24rpx;
+}
+
+.cmp-top::after {
+  content: '';
+  position: absolute;
+  left: 6%;
+  right: 6%;
+  bottom: 0;
+  height: 1px;
+  background: linear-gradient(90deg, transparent, var(--app-line) 22%, var(--app-line) 78%, transparent);
 }
 
 .cmp-top-item {
@@ -418,21 +428,24 @@ export default {
   display: flex;
   flex-direction: column;
   align-items: center;
-  gap: 6rpx;
+  gap: 8rpx;
   min-width: 0;
 }
 
 /* 中间竖分隔：和「不计入预算 ｜ 待报销」同一套视觉语言 */
 .cmp-top-line {
   width: 1rpx;
-  background-color: var(--app-line);
+  align-self: stretch;
+  background: linear-gradient(180deg, transparent, var(--app-line) 24%, var(--app-line) 76%, transparent);
   margin: 4rpx 20rpx;
   flex-shrink: 0;
 }
 
 /* 四个标签（支出变化 / 结余变化…）也要跟数字一起居中（用户反馈） */
 .cmp-top-label {
-  font-size: 22rpx;
+  font-size: 21rpx;
+  font-weight: 500;
+  letter-spacing: 1rpx;
   color: var(--app-text-3);
   text-align: center;
 }
@@ -451,15 +464,15 @@ export default {
 }
 
 .cmp-top-diff {
-  font-size: 40rpx;
-  font-weight: 600;
-  line-height: 1.15;
+  font-size: 44rpx;
+  font-weight: 700;
+  line-height: 1.1;
   font-variant-numeric: tabular-nums;
 }
 
 .cmp-top-arrow {
-  font-size: 30rpx;
-  font-weight: 600;
+  font-size: 32rpx;
+  font-weight: 700;
   line-height: 1;
 }
 
@@ -494,13 +507,13 @@ export default {
 }
 
 .cmp-top-amount-label {
-  font-size: 20rpx;
+  font-size: 19rpx;
   color: var(--app-text-3);
   flex-shrink: 0;
 }
 
 .cmp-top-amount-value {
-  font-size: 22rpx;
+  font-size: 21rpx;
   color: var(--app-text-2);
   font-variant-numeric: tabular-nums;
 }
@@ -516,8 +529,7 @@ export default {
 .cmp-chart {
   display: flex;
   flex-direction: column;
-  gap: 16rpx;
-  margin-top: 20rpx;
+  margin-top: 8rpx;
 }
 
 .cmp-row {
@@ -525,11 +537,18 @@ export default {
   align-items: center;
   gap: 12rpx;
   min-width: 0;
+  padding: 14rpx 2rpx;
+  border-bottom: 1rpx solid var(--app-divider);
+}
+
+.cmp-row:last-child {
+  border-bottom: none;
 }
 
 /* 分类名：超长省略（已有 .ellipsis），宽度固定 */
 .cmp-row-name {
-  font-size: 24rpx;
+  font-size: 25rpx;
+  font-weight: 500;
   color: var(--app-text-2);
   width: 190rpx;
   flex-shrink: 0;
@@ -555,7 +574,7 @@ export default {
 
 .cmp-row-diff {
   font-size: 24rpx;
-  font-weight: 500;
+  font-weight: 600;
   font-variant-numeric: tabular-nums;
   width: 128rpx;
   flex-shrink: 0;
@@ -595,7 +614,7 @@ export default {
   position: absolute;
   top: 0;
   bottom: 0;
-  border-radius: 7rpx;
+  border-radius: 999rpx;
 }
 
 /* ---- 以下三个类名来自统计页的通用卡片样式，组件内需要自己复制一份 ---- */

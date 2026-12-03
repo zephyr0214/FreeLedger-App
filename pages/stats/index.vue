@@ -420,6 +420,13 @@
             <text class="engel-col-label">本区间</text>
             <text class="engel-value" :style="{ color: engelColor }">{{ engel.ratio }}<text class="engel-unit">%</text></text>
             <text class="engel-level" :style="{ color: engelColor }">{{ engelLevel }}</text>
+            <view class="coef-gauge">
+              <view class="coef-gauge-track" />
+              <view
+                class="coef-gauge-dot"
+                :style="{ left: gaugePos(engel.ratio) + '%', backgroundColor: engelColor }"
+              />
+            </view>
             <!--
               ★ 食品 / 总额 分两行，下面画一条占比轴（用户本轮第 3 条）★
                 用户原话「下方的食品/总、结余/收入显示为两行，
@@ -446,6 +453,13 @@
             <text class="engel-col-label">全部</text>
             <text class="engel-value" :style="{ color: engelAllColor }">{{ engelAllText }}<text class="engel-unit">%</text></text>
             <text class="engel-level" :style="{ color: engelAllColor }">{{ engelAllLevel }}</text>
+            <view v-if="engelAll.total > 0" class="coef-gauge">
+              <view class="coef-gauge-track" />
+              <view
+                class="coef-gauge-dot"
+                :style="{ left: gaugePos(engelAll.ratio) + '%', backgroundColor: engelAllColor }"
+              />
+            </view>
             <view class="engel-costs">
               <view class="engel-cost-row">
                 <text class="engel-cost-label">食品</text>
@@ -499,6 +513,13 @@
             <text class="savings-col-label">本区间</text>
             <text class="savings-value" :style="{ color: savingsColor }">{{ savings.rate === null ? '—' : savings.rate }}<text v-if="savings.rate !== null" class="savings-unit">%</text></text>
             <text class="savings-level" :style="{ color: savingsColor }">{{ savingsHint }}</text>
+            <view v-if="savings.rate !== null" class="coef-gauge">
+              <view class="coef-gauge-track" />
+              <view
+                class="coef-gauge-dot"
+                :style="{ left: gaugePos(savings.rate) + '%', backgroundColor: savingsColor }"
+              />
+            </view>
             <!-- ★ 结余 / 收入 分两行 + 占比轴（用户本轮第 3 条）★ -->
             <view class="savings-costs">
               <view class="savings-cost-row">
@@ -518,6 +539,13 @@
             <text class="savings-col-label">全部</text>
             <text class="savings-value" :style="{ color: savingsAllColor }">{{ savingsAll.rate === null ? '—' : savingsAll.rate }}<text v-if="savingsAll.rate !== null" class="savings-unit">%</text></text>
             <text class="savings-level" :style="{ color: savingsAllColor }">{{ savingsAllHint }}</text>
+            <view v-if="savingsAll.rate !== null" class="coef-gauge">
+              <view class="coef-gauge-track" />
+              <view
+                class="coef-gauge-dot"
+                :style="{ left: gaugePos(savingsAll.rate) + '%', backgroundColor: savingsAllColor }"
+              />
+            </view>
             <view class="savings-costs">
               <view class="savings-cost-row">
                 <text class="savings-cost-label">结余</text>
@@ -1111,6 +1139,13 @@ export default {
       const t = Number(total) || 0
       if (t <= 0) return 0
       return Math.max(1, Math.min(100, Math.round(((Number(amount) || 0) / t) * 100)))
+    }
+
+    /** 系数轴上的标记位置：0~100，非法值归 0 */
+    function gaugePos(value) {
+      const n = Number(value)
+      if (!Number.isFinite(n)) return 0
+      return Math.max(0, Math.min(100, n))
     }
     /** 预算执行情况（hasBudget=false 显示空态） */
     const budgetExecution = ref({ hasBudget: false, limit: 0, used: 0, remaining: 0, percent: 0, over: false, items: [] })
@@ -2490,6 +2525,7 @@ export default {
       savings, savingsColor, savingsHint, savingsAll, savingsAllColor, savingsAllHint, budgetExecution,
       signedWanYuan,
       sharePercent,
+      gaugePos,
       // 恩格尔系数
       engel, engelLevel, engelColor, engelFoodNames,
       engelAll, engelAllText, engelAllLevel, engelAllColor,
@@ -2541,7 +2577,7 @@ export default {
 .savings-split {
   display: flex;
   align-items: stretch;
-  margin-top: 8rpx;
+  margin-top: 12rpx;
 }
 
 .savings-col {
@@ -2549,27 +2585,30 @@ export default {
   display: flex;
   flex-direction: column;
   align-items: center;
-  gap: 6rpx;
+  gap: 8rpx;
   min-width: 0;
 }
 
 /* 中间竖分隔：和恩格尔 / 不计入预算同一套视觉语言 */
 .savings-split-line {
   width: 1rpx;
-  background-color: var(--app-line);
-  margin: 4rpx 20rpx;
+  align-self: stretch;
+  background: linear-gradient(180deg, transparent, var(--app-line) 24%, var(--app-line) 76%, transparent);
+  margin: 6rpx 22rpx;
   flex-shrink: 0;
 }
 
 .savings-col-label {
-  font-size: 20rpx;
+  font-size: 19rpx;
+  font-weight: 500;
+  letter-spacing: 1rpx;
   color: var(--app-text-3);
 }
 
 .savings-value {
-  font-size: 54rpx;
+  font-size: 60rpx;
   font-weight: 700;
-  line-height: 1.1;
+  line-height: 1;
   font-variant-numeric: tabular-nums;
 }
 
@@ -2579,15 +2618,48 @@ export default {
 }
 
 .savings-level {
-  font-size: 22rpx;
+  font-size: 21rpx;
+  font-weight: 500;
+}
+
+/* 系数轴：一根细线 + 主题色圆点，只标当前位置，不铺底色 */
+.coef-gauge {
+  position: relative;
+  width: 100%;
+  height: 12rpx;
+  margin-top: 8rpx;
+}
+
+.coef-gauge-track {
+  position: absolute;
+  left: 0;
+  right: 0;
+  top: 50%;
+  height: 2rpx;
+  margin-top: -1rpx;
+  border-radius: 999rpx;
+  background: linear-gradient(90deg, var(--app-line), var(--app-primary-light));
+}
+
+.coef-gauge-dot {
+  position: absolute;
+  top: 50%;
+  width: 8rpx;
+  height: 8rpx;
+  margin-top: -4rpx;
+  margin-left: -4rpx;
+  border-radius: 50%;
+  box-shadow: 0 0 8rpx var(--app-primary-light);
 }
 
 /* 结余 / 收入：两行 + 占比轴（用户本轮第 3 条，与恩格尔同一套） */
 .savings-costs {
   display: flex;
   flex-direction: column;
-  gap: 6rpx;
-  margin-top: 10rpx;
+  gap: 8rpx;
+  margin-top: 16rpx;
+  padding-top: 12rpx;
+  border-top: 1rpx solid var(--app-divider);
   width: 100%;
 }
 
@@ -2716,7 +2788,7 @@ export default {
 .engel-split {
   display: flex;
   align-items: stretch;
-  margin-top: 8rpx;
+  margin-top: 12rpx;
 }
 
 .engel-col {
@@ -2724,41 +2796,44 @@ export default {
   display: flex;
   flex-direction: column;
   align-items: center;
-  gap: 6rpx;
+  gap: 8rpx;
   min-width: 0;
 }
 
 /* 中间竖分隔：和「不计入预算 ｜ 待报销」同一套视觉语言 */
 .engel-split-line {
   width: 1rpx;
-  background-color: var(--app-line);
-  margin: 4rpx 20rpx;
+  align-self: stretch;
+  background: linear-gradient(180deg, transparent, var(--app-line) 24%, var(--app-line) 76%, transparent);
+  margin: 6rpx 22rpx;
   flex-shrink: 0;
 }
 
 /* 列标签：本区间 / 全部 */
 .engel-col-label {
-  font-size: 20rpx;
+  font-size: 19rpx;
+  font-weight: 500;
+  letter-spacing: 1rpx;
   color: var(--app-text-3);
 }
 
 .engel-value {
-  font-size: 54rpx;
+  font-size: 60rpx;
   font-weight: 700;
   color: var(--app-text);
   font-variant-numeric: tabular-nums;
-  line-height: 1.1;
+  line-height: 1;
 }
 
 .engel-unit {
   font-size: 24rpx;
-  font-weight: 400;
+  font-weight: 500;
   color: var(--app-text-3);
   margin-left: 4rpx;
 }
 
 .engel-level {
-  font-size: 22rpx;
+  font-size: 21rpx;
   font-weight: 500;
 }
 
@@ -2772,8 +2847,10 @@ export default {
 .engel-costs {
   display: flex;
   flex-direction: column;
-  gap: 6rpx;
-  margin-top: 10rpx;
+  gap: 8rpx;
+  margin-top: 16rpx;
+  padding-top: 12rpx;
+  border-top: 1rpx solid var(--app-divider);
   width: 100%;
 }
 
