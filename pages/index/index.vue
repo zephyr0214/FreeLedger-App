@@ -1,5 +1,13 @@
 <template>
   <view class="app-page" :class="settingStore.wotClass" :style="pageStyle">
+    <!-- 顶部环境光：一层非常淡的主题色径向渐变，让头部和概览卡不再贴在纯色底上 -->
+    <view
+      class="home-ambient"
+      :style="{
+        background: 'radial-gradient(85% 60% at 14% 0%, ' + primaryColor + '26 0%, transparent 68%), radial-gradient(60% 45% at 92% 4%, ' + primaryColor + '14 0%, transparent 70%)'
+      }"
+    />
+
     <!-- 首次使用引导 -->
     <block v-if="settingStore.loaded && !hasAccounts">
       <AppHeader />
@@ -32,6 +40,15 @@
       >
         <!-- ② 本月概览 -->
         <view class="overview-card">
+          <!-- 装饰光斑：只做氛围，不参与布局 -->
+          <view
+            class="ov-orb"
+            :style="{ background: 'radial-gradient(circle, ' + primaryColor + '66 0%, ' + primaryColor + '22 42%, transparent 70%)' }"
+          />
+          <view
+            class="ov-orb ov-orb-2"
+            :style="{ background: 'radial-gradient(circle, ' + primaryColor + '44 0%, transparent 70%)' }"
+          />
           <!--
             右上角：月份切换（概览和月历联动）
 
@@ -55,6 +72,7 @@
           -->
           <view class="ov-month-nav">
             <view class="ov-month-left">
+              <view class="ov-month-dot" :style="{ backgroundColor: primaryColor }" />
               <text class="ov-month-title">{{ calendarTitle }}</text>
               <text
                 v-if="!isCurrentMonth"
@@ -80,7 +98,7 @@
                 <MoneyText
                   :cents="overview.todayExpense"
                   type="expense"
-                  :size="44"
+                  :size="46"
                   :weight="600"
                 />
               </view>
@@ -92,7 +110,7 @@
                 <MoneyText
                   :cents="overview.monthExpense"
                   type="expense"
-                  :size="44"
+                  :size="46"
                   :weight="600"
                 />
               </view>
@@ -261,8 +279,14 @@
         <!-- ③ 最近收支 -->
         <view class="section">
           <view class="section-head">
-            <text class="section-title">最近收支</text>
-            <text class="section-more" @click="goAllTxn">查看全部 ›</text>
+            <view class="section-title-wrap">
+              <view class="section-accent" :style="{ backgroundColor: primaryColor }" />
+              <text class="section-title">最近收支</text>
+            </view>
+            <view class="section-more" @click="goAllTxn">
+              <text>查看全部</text>
+              <text class="section-more-arrow">›</text>
+            </view>
           </view>
 
           <!-- 空状态：但解析中时不要显示，否则占位行和空状态打架 -->
@@ -404,6 +428,7 @@
             -->
             <view class="ov-month-left">
               <!-- 标题带上年份月份：2026年12月（用户要求，不带「历」字） -->
+              <view class="section-accent" :style="{ backgroundColor: primaryColor }" />
               <text class="section-title">{{ calendarTitle }}</text>
               <text
                 v-if="!isCurrentMonth"
@@ -416,12 +441,14 @@
               <text class="ov-month-btn" @click="shiftCalMonth(1)">›</text>
             </view>
           </view>
-          <CalendarGrid
-            :month-key="txnStore.currentMonth"
-            :day-data="txnStore.dailyTotals"
-            :selected-day="selectedDay"
-            @day-click="onDayClick"
-          />
+          <view class="calendar-shell">
+            <CalendarGrid
+              :month-key="txnStore.currentMonth"
+              :day-data="txnStore.dailyTotals"
+              :selected-day="selectedDay"
+              @day-click="onDayClick"
+            />
+          </view>
         </view>
 
         <view class="tabbar-space" />
@@ -1384,21 +1411,100 @@ export default {
   padding: 0 32rpx;
 }
 
+/*
+ * 首页顶部环境光
+ *
+ * ★ 为什么用绝对定位 ★
+ *   它只是背景氛围，不能把 header / 概览卡往下推；
+ *   放在 .app-page 里绝对铺在顶部，滚动内容从它上面经过。
+ *   光斑本身 pointer-events: none，不挡任何点击。
+ */
+.home-ambient {
+  position: absolute;
+  top: 0;
+  left: 0;
+  right: 0;
+  height: 460rpx;
+  pointer-events: none;
+  z-index: 0;
+}
+
+/*
+ * 头部和滚动区抬到环境光之上。
+ * 头部组件自身有 --app-bg 实底，这里把它改成透明，
+ * 顶部的主题色光晕才能透出来；只影响首页，其他页保持原样。
+ */
+:deep(.app-header) {
+  background-color: transparent;
+  position: relative;
+  z-index: 1;
+}
+
+.page-scroll {
+  position: relative;
+  z-index: 1;
+}
+
 /* 智能助手按钮已抽成 components/HeaderAction.vue，
    首页 / 统计页 / 账户页 / 我的页 共用同一套样式 */
 
 .guide-area {
   padding-top: 120rpx;
+  position: relative;
+  z-index: 1;
 }
 
-/* 概览卡：与账户页总资产卡同款渐变底色
-   ★ 上下内边距收紧一档（用户要求高度紧凑，字号不变）★ */
+/* 概览卡：主视觉，主题色渐变 + 柔和内高光 + 深投影
+   ★ 上下内边距保持紧凑，不靠加高撑「高级感」★ */
 .overview-card {
-  background: linear-gradient(135deg, var(--app-hero-from), var(--app-card));
-  border-radius: 24rpx;
+  position: relative;
+  overflow: hidden;
+  background:
+    radial-gradient(95% 70% at 100% 0%, var(--app-primary-light) 0%, transparent 58%),
+    linear-gradient(145deg, var(--app-hero-from) 0%, var(--app-card) 58%, var(--app-card) 100%);
+  border: 1rpx solid var(--app-line);
+  border-radius: 32rpx;
   padding: 24rpx 32rpx 20rpx;
-  margin-top: 8rpx;
-  box-shadow: var(--app-shadow);
+  margin-top: 10rpx;
+  box-shadow:
+    0 26rpx 64rpx -38rpx rgba(15, 23, 42, 0.38),
+    0 2rpx 8rpx rgba(15, 23, 42, 0.04),
+    inset 0 1rpx 0 var(--app-line);
+}
+
+/* 装饰光斑：只负责氛围，放在内容下面
+   ★ 用径向渐变而不是 filter: blur ★
+     低端 Android WebView 上 blur 会参与合成，滚动时更吃 GPU；
+     径向渐变本身足够柔和，也不产生额外滤镜层。 */
+.ov-orb {
+  position: absolute;
+  width: 300rpx;
+  height: 300rpx;
+  top: -150rpx;
+  right: -90rpx;
+  border-radius: 50%;
+  opacity: 0.55;
+  pointer-events: none;
+  z-index: 0;
+}
+
+.ov-orb-2 {
+  width: 220rpx;
+  height: 220rpx;
+  top: auto;
+  right: auto;
+  bottom: -150rpx;
+  left: -80rpx;
+  opacity: 0.35;
+}
+
+/* 卡片内容统一抬到光斑之上 */
+.ov-month-nav,
+.ov-top,
+.ov-split,
+.ov-budgets {
+  position: relative;
+  z-index: 1;
 }
 
 /* 右上角月份切换 */
@@ -1406,30 +1512,41 @@ export default {
   display: flex;
   align-items: center;
   justify-content: space-between;
-  margin-bottom: 14rpx;
+  margin-bottom: 18rpx;
+}
+
+.ov-month-dot {
+  width: 8rpx;
+  height: 8rpx;
+  border-radius: 50%;
+  flex-shrink: 0;
+  box-shadow: 0 0 0 6rpx var(--app-primary-light);
 }
 
 .ov-month-title {
-  font-size: 26rpx;
+  font-size: 27rpx;
   color: var(--app-text-2);
-  font-weight: 500;
+  font-weight: 600;
+  letter-spacing: 0.5rpx;
 }
 
 .ov-month-btns {
   display: flex;
-  gap: 10rpx;
+  gap: 12rpx;
 }
 
 .ov-month-btn {
-  width: 48rpx;
-  height: 48rpx;
+  width: 52rpx;
+  height: 52rpx;
   border-radius: 50%;
   background-color: var(--app-card);
+  border: 1rpx solid var(--app-line);
   display: flex;
   align-items: center;
   justify-content: center;
   font-size: 30rpx;
   color: var(--app-text-2);
+  box-shadow: 0 4rpx 12rpx -8rpx rgba(15, 23, 42, 0.35);
 }
 
 /* 上方并联：今日支出 / 本月支出
@@ -1440,7 +1557,19 @@ export default {
   align-items: center;
   justify-content: center;
   padding-bottom: 16rpx;
-  border-bottom: 1rpx solid var(--app-line);
+  position: relative;
+}
+
+/* 细分隔线：两端淡出，比整条实线更轻 */
+.ov-top::after {
+  content: '';
+  position: absolute;
+  left: 6%;
+  right: 6%;
+  bottom: 0;
+  height: 1px;
+  background: linear-gradient(90deg, transparent, var(--app-line) 22%, var(--app-line) 78%, transparent);
+  pointer-events: none;
 }
 
 .ov-top-item {
@@ -1455,6 +1584,8 @@ export default {
 .ov-top-label {
   font-size: 24rpx;
   color: var(--app-text-2);
+  font-weight: 500;
+  letter-spacing: 1rpx;
 }
 
 /* 金额行：只放金额本身 */
@@ -1467,7 +1598,7 @@ export default {
 .ov-top-divider {
   width: 1rpx;
   height: 40rpx;
-  background-color: var(--app-line);
+  background: linear-gradient(180deg, transparent, var(--app-line) 30%, var(--app-line) 70%, transparent);
   margin: 0 32rpx;
 }
 
@@ -1490,22 +1621,25 @@ export default {
 .ov-item-label {
   font-size: 22rpx;
   color: var(--app-text-3);
+  letter-spacing: 0.5rpx;
 }
 
 .ov-divider {
   width: 1rpx;
   height: 36rpx;
-  background-color: var(--app-line);
+  background: linear-gradient(180deg, transparent, var(--app-line) 30%, var(--app-line) 70%, transparent);
 }
 
-/* 下方预算进度条 */
+/* 下方预算：嵌在概览卡里的一层浅面板，和上半部分拉开层次 */
 .ov-budgets {
-  margin-top: 24rpx;
-  padding-top: 24rpx;
-  border-top: 1rpx solid var(--app-line);
+  margin-top: 20rpx;
+  padding: 20rpx;
+  border: 1rpx solid var(--app-line);
+  border-radius: 20rpx;
+  background-color: var(--app-card-2);
   display: flex;
   flex-direction: column;
-  gap: 20rpx;
+  gap: 22rpx;
 }
 
 /*
@@ -1521,7 +1655,7 @@ export default {
 .ov-budget {
   display: flex;
   flex-direction: column;
-  gap: 8rpx;
+  gap: 10rpx;
 }
 
 .ov-budget-head {
@@ -1562,16 +1696,18 @@ export default {
 }
 
 .ov-budget-bar {
-  height: 10rpx;
-  background-color: var(--app-card-2);
-  border-radius: 5rpx;
+  height: 12rpx;
+  background-color: var(--app-line);
+  border-radius: 999rpx;
   overflow: hidden;
+  box-shadow: inset 0 1rpx 2rpx rgba(15, 23, 42, 0.06);
 }
 
 .ov-budget-fill {
   height: 100%;
-  border-radius: 5rpx;
+  border-radius: 999rpx;
   transition: width 0.35s ease;
+  box-shadow: 0 0 14rpx var(--app-primary-light);
 }
 
 /*
@@ -1653,10 +1789,9 @@ export default {
   transform: rotate(90deg);
 }
 
-/* 最近收支的日期分组头 */
 /* 区块 */
 .section {
-  margin-top: 32rpx;
+  margin-top: 40rpx;
 }
 
 /*
@@ -1715,24 +1850,67 @@ export default {
   display: flex;
   align-items: center;
   justify-content: space-between;
-  margin-bottom: 16rpx;
+  margin-bottom: 18rpx;
   padding: 0 4rpx;
 }
 
-.section-title {
-  font-size: 30rpx;
-  font-weight: 600;
-  color: var(--app-text);
+.section-title-wrap {
+  display: flex;
+  align-items: center;
+  gap: 14rpx;
+  min-width: 0;
 }
 
+/* 标题前的小色条：给每个区块一个轻量的视觉锚点 */
+.section-accent {
+  width: 6rpx;
+  height: 28rpx;
+  border-radius: 999rpx;
+  flex-shrink: 0;
+  box-shadow: 0 0 12rpx var(--app-primary-light);
+}
+
+.section-title {
+  font-size: 32rpx;
+  font-weight: 700;
+  color: var(--app-text);
+  letter-spacing: 0.3rpx;
+}
+
+/* 「查看全部」做成浅色胶囊，比裸文字更精致，也更好点 */
 .section-more {
+  display: flex;
+  align-items: center;
+  gap: 6rpx;
+  padding: 9rpx 16rpx;
+  border-radius: 999rpx;
+  background-color: var(--app-card);
+  border: 1rpx solid var(--app-line);
+  font-size: 21rpx;
+  color: var(--app-text-2);
+  flex-shrink: 0;
+}
+
+.section-more-arrow {
   font-size: 24rpx;
+  line-height: 1;
   color: var(--app-text-3);
 }
 
 .section-empty {
   background-color: var(--app-card);
-  border-radius: 20rpx;
+  border: 1rpx solid var(--app-line);
+  border-radius: 24rpx;
+  box-shadow: var(--app-shadow);
+}
+
+/* 月历外框：和首页其他卡片统一圆角 / 描边 / 阴影 */
+.calendar-shell :deep(.cal-card) {
+  border: 1rpx solid var(--app-line);
+  border-radius: 24rpx;
+  box-shadow:
+    0 18rpx 44rpx -34rpx rgba(15, 23, 42, 0.35),
+    inset 0 1rpx 0 var(--app-line);
 }
 
 /* 交易列表 */
@@ -1747,25 +1925,27 @@ export default {
 .txn-list {
   display: flex;
   flex-direction: column;
-  gap: 20rpx;
+  gap: 24rpx;
 }
 
 .day-group {
   display: flex;
   flex-direction: column;
-  gap: 8rpx;
+  gap: 10rpx;
 }
 
 .day-head {
   display: flex;
   align-items: center;
   justify-content: space-between;
-  padding: 12rpx 4rpx;
+  padding: 14rpx 8rpx;
 }
 
 .day-title {
   font-size: 24rpx;
-  color: var(--app-text-3);
+  font-weight: 500;
+  color: var(--app-text-2);
+  letter-spacing: 0.3rpx;
 }
 
 .day-sum {
@@ -1791,8 +1971,12 @@ export default {
 /* 当天的卡片：行内的分隔线由 .txn-item::after 统一绘制 */
 .day-card {
   background-color: var(--app-card);
-  border-radius: 20rpx;
+  border: 1rpx solid var(--app-line);
+  border-radius: 24rpx;
   overflow: hidden;
+  box-shadow:
+    0 18rpx 44rpx -36rpx rgba(15, 23, 42, 0.35),
+    inset 0 1rpx 0 var(--app-line);
 }
 
 /*
