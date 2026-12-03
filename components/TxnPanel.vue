@@ -226,6 +226,12 @@
 
           <view v-if="form.type === 'transfer'" class="quick-chip" @click="openToAccountPicker">
             <text class="quick-chip-label">转入账户</text>
+            <AccountIcon
+              v-if="toAccount"
+              :name="toAccount.icon"
+              :size="18"
+              :color="toAccount.color || primaryColor"
+            />
             <text
               class="quick-chip-value"
               :class="{ 'is-placeholder': !form.to_account_id }"
@@ -845,8 +851,12 @@ export default {
       return acc.isCombo ? `${acc.name}（组合）` : acc.name
     })
 
+    const toAccount = computed(() =>
+      accountStore.list.find((a) => a.id === form.to_account_id) || null
+    )
+
     const toAccountName = computed(() => {
-      const acc = accountStore.list.find((a) => a.id === form.to_account_id)
+      const acc = toAccount.value
       return acc ? acc.name : ''
     })
 
@@ -1678,7 +1688,7 @@ export default {
       currentCategory, isPersonCategory, isSettleCategory, personPlaceholder, personOptions, onFlagsUpdate,
       reimburseDisabled,
       showPersonPicker, openPersonPicker, onPersonPicked,
-      sourceAccountList, toAccountList, currentAccount, currentAccountName, toAccountName,
+      sourceAccountList, toAccountList, currentAccount, currentAccountName, toAccount, toAccountName,
       /*
        * ★ tags 必须暴露给模板（bug 修复）★
        *   <TxnTagSheet :tags="tags"> 读的是模板作用域里的 tags。

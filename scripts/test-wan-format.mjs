@@ -519,6 +519,11 @@ console.log('=== 5k. 账户选择弹层 ===')
     /class="quick-chip-label">转入账户/.test(panel),
     true
   )
+  check(
+    '转入账户胶囊也显示账户图标',
+    /class="quick-chip-label">转入账户[\s\S]{0,400}?<AccountIcon[\s\S]{0,200}?:name="toAccount\.icon"/.test(panel),
+    true
+  )
 
   const reimburse = read('pages/loan/reimburse.vue')
   check('报销弹层用它', reimburse.includes('<AccountPickerSheet'), true)
