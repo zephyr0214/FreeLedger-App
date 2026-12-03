@@ -71,7 +71,8 @@ export default {
 
 <style scoped>
 .app-header {
-  background-color: var(--app-bg);
+  /* 全 App 的顶部环境光画在 .app-page 根背景上，头部透明才能透出来 */
+  background-color: transparent;
   padding-left: 32rpx;
   padding-right: 32rpx;
   /* 父级是 flex column，固定头部不被压缩 */

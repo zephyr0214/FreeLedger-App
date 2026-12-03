@@ -593,6 +593,165 @@ view, text, scroll-view, image {
 }
 
 /**
+ * ============================================================
+   全 App 统一的卡片材质
+   ============================================================
+ *
+ * ★ 为什么用 body .app-page 前缀 ★
+ *   各页面自己的 .card / .form-card 是 scoped 样式（带 [data-v]），
+ *   全局只写 .card 会和它们同权重，谁后加载谁赢，结果不可控。
+ *   body .app-page .card 多一个元素权重，能稳定压过页面的旧圆角/阴影，
+ *   同时执行「页面想保留的内边距和布局不动」——这里只统一外观。
+ *
+ * ★ 为什么把类名列成一长串 ★
+ *   项目历史遗留了多种卡片命名（form-card / tag-list / cat-group…），
+ *   现在不逐个改模板，先用一份全局材质把它们拉到同一套视觉。
+ *   新页面直接用 .card 或 .form-card 即可。
+ */
+body .app-page .card,
+body .app-page .form-card,
+body .app-page .tag-list,
+body .app-page .cat-group,
+body .app-page .person-group,
+body .app-page .day-list,
+body .app-page .rate-item,
+body .app-page .empty-wrap,
+body .app-page .menu-list,
+body .app-page .acc-list,
+body .app-page .day-card,
+body .app-page .batch-card,
+body .app-page .detail-card,
+body .app-page .month-card,
+body .app-page .state-box,
+body .app-page .group-list,
+body .app-page .txn-setting-card,
+body .app-page .preset-grid,
+body .app-page .prose-card,
+body .app-page .rel-card {
+  background-color: var(--app-card, #ffffff);
+  border: 1rpx solid var(--app-line, #ebedf0);
+  border-radius: 24rpx;
+  box-shadow:
+    0 18rpx 44rpx -36rpx rgba(15, 23, 42, 0.35),
+    inset 0 1rpx 0 var(--app-line, #ebedf0);
+}
+
+/**
+ * 详情页 / 分类页顶部的汇总卡：
+ * 和首页概览卡同一套「主视觉」——渐变、描边、深投影、右上角光斑。
+ */
+body .app-page .summary-card {
+  position: relative;
+  overflow: hidden;
+  background:
+    radial-gradient(95% 70% at 100% 0%, var(--app-primary-light, rgba(25, 137, 250, 0.14)) 0%, transparent 58%),
+    linear-gradient(145deg, var(--app-hero-from, #f3f7ff) 0%, var(--app-card, #ffffff) 58%, var(--app-card, #ffffff) 100%);
+  border: 1rpx solid var(--app-line, #ebedf0);
+  border-radius: 32rpx;
+  box-shadow:
+    0 26rpx 64rpx -38rpx rgba(15, 23, 42, 0.38),
+    0 2rpx 8rpx rgba(15, 23, 42, 0.04),
+    inset 0 1rpx 0 var(--app-line, #ebedf0);
+}
+
+body .app-page .summary-card::before {
+  content: '';
+  position: absolute;
+  width: 300rpx;
+  height: 300rpx;
+  top: -160rpx;
+  right: -90rpx;
+  border-radius: 50%;
+  background: radial-gradient(circle, var(--app-primary-light, rgba(25, 137, 250, 0.14)) 0%, transparent 70%);
+  pointer-events: none;
+}
+
+/* 深色：卡片从纯黑底里抬起来，材质与四个主页面完全一致 */
+body .app-page.wot-theme-dark .card,
+body .app-page.wot-theme-dark .form-card,
+body .app-page.wot-theme-dark .tag-list,
+body .app-page.wot-theme-dark .cat-group,
+body .app-page.wot-theme-dark .person-group,
+body .app-page.wot-theme-dark .day-list,
+body .app-page.wot-theme-dark .rate-item,
+body .app-page.wot-theme-dark .empty-wrap,
+body .app-page.wot-theme-dark .menu-list,
+body .app-page.wot-theme-dark .acc-list,
+body .app-page.wot-theme-dark .day-card,
+body .app-page.wot-theme-dark .batch-card,
+body .app-page.wot-theme-dark .detail-card,
+body .app-page.wot-theme-dark .month-card,
+body .app-page.wot-theme-dark .state-box,
+body .app-page.wot-theme-dark .group-list,
+body .app-page.wot-theme-dark .txn-setting-card,
+body .app-page.wot-theme-dark .preset-grid,
+body .app-page.wot-theme-dark .prose-card,
+body .app-page.wot-theme-dark .rel-card {
+  background-color: var(--app-card, #1c1c1e);
+  border-color: rgba(255, 255, 255, 0.07);
+  box-shadow:
+    0 18rpx 44rpx -36rpx rgba(0, 0, 0, 0.85),
+    inset 0 1rpx 0 rgba(255, 255, 255, 0.05);
+}
+
+body .app-page.wot-theme-dark .summary-card {
+  background:
+    radial-gradient(95% 70% at 100% 0%, var(--app-primary-light, rgba(25, 137, 250, 0.2)) 0%, transparent 58%),
+    linear-gradient(145deg, var(--app-card-2, #2c2c2e) 0%, var(--app-card, #1c1c1e) 58%, var(--app-bg, #000000) 100%);
+  border-color: rgba(255, 255, 255, 0.08);
+  box-shadow:
+    0 30rpx 70rpx -40rpx rgba(0, 0, 0, 0.9),
+    0 2rpx 8rpx rgba(0, 0, 0, 0.35),
+    inset 0 1rpx 0 rgba(255, 255, 255, 0.07);
+}
+
+/**
+ * 设置类页面的分区标题：统一成「主题色竖条 + 加粗小标题」。
+ * 只匹配 .section 的直接子节点，不会误伤首页 .section-head 里的标题。
+ */
+body .app-page .section > .section-title {
+  font-size: 26rpx;
+  font-weight: 700;
+  color: var(--app-text-2, #646566);
+  line-height: 1.2;
+  letter-spacing: 0.3rpx;
+  border-left: 6rpx solid var(--app-primary, #1989fa);
+  padding-left: 14rpx;
+}
+
+/* 详情页 / 设置页的顶部导航：背景交给 .app-page 的环境光 */
+body .app-page .nav-bar {
+  background-color: transparent;
+}
+
+body .app-page .nav-title {
+  font-size: 32rpx;
+  font-weight: 700;
+  letter-spacing: 0.2rpx;
+  color: var(--app-text, #323233);
+}
+
+/**
+ * 底部弹层统一顶部圆角 / 描边 / 投影。
+ * wot 的 popup 本身只管定位，各业务 sheet 自己写 custom-style；
+ * 这里补一条全局兜底，新增弹层不写也不至于出现直角。
+ */
+.wd-popup.wd-popup--bottom {
+  border-radius: 28rpx 28rpx 0 0;
+  border-top: 1rpx solid var(--app-line, rgba(0, 0, 0, 0.08));
+  box-shadow: 0 -12rpx 40rpx rgba(0, 0, 0, 0.16);
+}
+
+.wot-theme-dark .wd-popup.wd-popup--bottom {
+  border-top-color: rgba(255, 255, 255, 0.08);
+  box-shadow: 0 -12rpx 40rpx rgba(0, 0, 0, 0.55);
+}
+
+.wd-popup.wd-popup--center {
+  border-radius: 28rpx;
+}
+
+/**
  * 通用页面容器
  *
  * ★ 高度必须用 flex 而不是 min-height:100vh ★
@@ -611,6 +770,22 @@ view, text, scroll-view, image {
      它们会让 position:fixed 的子元素（如悬浮按钮）改为相对本容器定位 */
   position: relative;
   background-color: var(--app-bg, #f7f8fa);
+  /*
+   * 全 App 统一的顶部环境光。
+   *
+   * ★ 为什么画在根节点背景上，而不是每个页面塞一个绝对定位 view ★
+   *   背景图天然在所有页面内容下面，不需要给 page-scroll / header
+   *   加 z-index（加错层级会把日期下拉、日历弹层压到内容下面）。
+   *   29 个页面共用这一条，任何新页面自动获得同一套光晕。
+   */
+  background-image: radial-gradient(
+    90% 42% at 14% 0%,
+    var(--app-primary-light, rgba(25, 137, 250, 0.14)) 0%,
+    transparent 72%
+  );
+  background-repeat: no-repeat;
+  background-position: top center;
+  background-size: 100% 420rpx;
   /* 纵向裁剪交给 scroll-view，本层不裁剪，避免 fixed 悬浮按钮被切 */
   overflow: visible;
 }

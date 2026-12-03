@@ -291,8 +291,7 @@ export default {
   right: 0;
   top: 0;
   bottom: 0;
-  /* 高于页面滚动区（z-index:1），低于库弹层默认的 15 */
-  z-index: 2;
+  z-index: 1;
 }
 
 /* 下拉面板：贴在下拉框下方 */
@@ -301,7 +300,7 @@ export default {
   left: 0;
   right: 0;
   top: 100%;
-  z-index: 3;
+  z-index: 2;
   margin-top: 8rpx;
   background-color: var(--app-card);
   border-radius: 16rpx;

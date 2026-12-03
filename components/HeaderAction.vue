@@ -44,9 +44,11 @@ export default {
 
 <style scoped>
 .header-action {
-  padding: 8rpx 20rpx;
-  border-radius: 20rpx;
+  padding: 9rpx 20rpx;
+  border-radius: 999rpx;
   background-color: var(--app-card);
+  border: 1rpx solid var(--app-line);
+  box-shadow: 0 4rpx 14rpx -10rpx rgba(15, 23, 42, 0.45);
   flex-shrink: 0;
   display: flex;
   align-items: center;
@@ -55,6 +57,7 @@ export default {
 .header-action-text {
   font-size: 24rpx;
   color: var(--app-primary);
+  font-weight: 500;
   line-height: 1.4;
   /* ★ 防止文字被压扁 ★
      flex 容器里的 text 默认可以收缩，
@@ -62,5 +65,11 @@ export default {
      文字就看不见了。加上 flex-shrink:0 + white-space:nowrap。 */
   flex-shrink: 0;
   white-space: nowrap;
+}
+
+.wot-theme-dark .header-action {
+  background-color: rgba(255, 255, 255, 0.055);
+  border-color: rgba(255, 255, 255, 0.07);
+  box-shadow: none;
 }
 </style>

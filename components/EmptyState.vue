@@ -50,6 +50,8 @@ export default {
   height: 120rpx;
   border-radius: 50%;
   background-color: var(--app-card-2);
+  border: 1rpx solid var(--app-line);
+  box-shadow: inset 0 1rpx 0 var(--app-line);
   display: flex;
   align-items: center;
   justify-content: center;
@@ -72,6 +74,7 @@ export default {
 
 .empty-title {
   font-size: 28rpx;
+  font-weight: 600;
   color: var(--app-text-2);
   margin-bottom: 8rpx;
 }

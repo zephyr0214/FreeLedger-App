@@ -255,9 +255,13 @@ export default {
 .ud-sheet {
   width: 640rpx;
   background-color: var(--app-card);
-  border-radius: 24rpx;
+  border: 1rpx solid var(--app-line);
+  border-radius: 28rpx;
   display: flex;
   flex-direction: column;
+  box-shadow:
+    0 24rpx 72rpx -24rpx rgba(15, 23, 42, 0.45),
+    inset 0 1rpx 0 var(--app-line);
   /*
    * ★ 高度策略（修过「按钮显示不全」的坑）★
    *   之前的写法是 max-height: min(88vh, 46vh + 260rpx) + 正文固定 46vh。
@@ -275,6 +279,13 @@ export default {
    */
   max-height: 86vh;
   overflow: hidden;
+}
+
+.wot-theme-dark .ud-sheet {
+  border-color: rgba(255, 255, 255, 0.08);
+  box-shadow:
+    0 28rpx 80rpx -24rpx rgba(0, 0, 0, 0.9),
+    inset 0 1rpx 0 rgba(255, 255, 255, 0.07);
 }
 
 /* 头部：版本号 + 新版本标记 + 大小 —— 结构对齐更新日志页 .rel-head */

@@ -1,13 +1,5 @@
 <template>
   <view class="app-page" :class="settingStore.wotClass" :style="pageStyle">
-    <!-- 顶部环境光：一层非常淡的主题色径向渐变，让头部和概览卡不再贴在纯色底上 -->
-    <view
-      class="home-ambient"
-      :style="{
-        background: 'radial-gradient(85% 60% at 14% 0%, ' + primaryColor + '26 0%, transparent 68%), radial-gradient(60% 45% at 92% 4%, ' + primaryColor + '14 0%, transparent 70%)'
-      }"
-    />
-
     <!-- 首次使用引导 -->
     <block v-if="settingStore.loaded && !hasAccounts">
       <AppHeader />
@@ -1414,39 +1406,7 @@ export default {
   padding: 0 32rpx;
 }
 
-/*
- * 首页顶部环境光
- *
- * ★ 为什么用绝对定位 ★
- *   它只是背景氛围，不能把 header / 概览卡往下推；
- *   放在 .app-page 里绝对铺在顶部，滚动内容从它上面经过。
- *   光斑本身 pointer-events: none，不挡任何点击。
- */
-.home-ambient {
-  position: absolute;
-  top: 0;
-  left: 0;
-  right: 0;
-  height: 460rpx;
-  pointer-events: none;
-  z-index: 0;
-}
-
-/*
- * 头部和滚动区抬到环境光之上。
- * 头部组件自身有 --app-bg 实底，这里把它改成透明，
- * 顶部的主题色光晕才能透出来；只影响首页，其他页保持原样。
- */
-:deep(.app-header) {
-  background-color: transparent;
-  position: relative;
-  z-index: 1;
-}
-
-.page-scroll {
-  position: relative;
-  z-index: 1;
-}
+/* 顶部环境光已统一由 App.vue 的 .app-page 背景图提供 */
 
 /* 智能助手按钮已抽成 components/HeaderAction.vue，
    首页 / 统计页 / 账户页 / 我的页 共用同一套样式 */

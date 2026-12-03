@@ -668,13 +668,7 @@ export default {
   right: 0;
   top: 0;
   bottom: 0;
-  /*
-   * 比页面滚动区（z-index:1）高一级：
-   * 统计页 / 全部交易页的滚动内容现在有独立层级，
-   * 遮罩若还是 1 会和内容同级，点空白处可能关不掉下拉。
-   * 仍低于库弹层默认的 15，不改变原有浮层关系。
-   */
-  z-index: 2;
+  z-index: 1;
 }
 
 /* 预设下拉面板：和 .drp-panel 同一套卡片、阴影、圆角 */
@@ -683,7 +677,7 @@ export default {
   left: 0;
   right: 0;
   top: 100%;
-  z-index: 3;
+  z-index: 2;
   margin-top: 8rpx;
   background-color: var(--app-card);
   border-radius: 16rpx;

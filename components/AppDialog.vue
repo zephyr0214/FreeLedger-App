@@ -369,10 +369,20 @@ export default {
 .app-dialog {
   width: 600rpx;
   max-width: 80vw;
-  border-radius: 24rpx;
+  border-radius: 28rpx;
+  border: 1rpx solid var(--app-line);
   background-color: var(--app-card);
   overflow: hidden;
-  box-shadow: 0 16rpx 64rpx rgba(0, 0, 0, 0.18);
+  box-shadow:
+    0 24rpx 72rpx -24rpx rgba(15, 23, 42, 0.45),
+    inset 0 1rpx 0 var(--app-line);
+}
+
+.wot-theme-dark .app-dialog {
+  border-color: rgba(255, 255, 255, 0.08);
+  box-shadow:
+    0 28rpx 80rpx -24rpx rgba(0, 0, 0, 0.9),
+    inset 0 1rpx 0 rgba(255, 255, 255, 0.07);
 }
 
 .app-dialog__title {

@@ -1,13 +1,5 @@
 <template>
   <view class="app-page" :class="settingStore.wotClass" :style="pageStyle">
-    <!-- 与首页一致的顶部环境光 -->
-    <view
-      class="page-ambient"
-      :style="{
-        background: 'radial-gradient(85% 60% at 14% 0%, ' + primaryColor + '26 0%, transparent 68%), radial-gradient(60% 45% at 92% 4%, ' + primaryColor + '14 0%, transparent 70%)'
-      }"
-    />
-
     <AppHeader @avatar-click="goProfile">
       <template #right>
         <!-- 更多筛选：复用全部交易页的筛选面板，条件作用于所有交易类统计 -->
@@ -2503,26 +2495,9 @@ export default {
 <style scoped>
 .page-scroll {
   padding: 0 32rpx;
-  position: relative;
-  z-index: 1;
 }
 
-/* 顶部环境光：与首页共用同一组参数 */
-.page-ambient {
-  position: absolute;
-  top: 0;
-  left: 0;
-  right: 0;
-  height: 420rpx;
-  pointer-events: none;
-  z-index: 0;
-}
-
-:deep(.app-header) {
-  background-color: transparent;
-  position: relative;
-  z-index: 1;
-}
+/* 顶部环境光已统一由 App.vue 的 .app-page 背景图提供 */
 
 /*
  * 面板排序容器

@@ -80,7 +80,7 @@ export default {
 }
 
 .nav-bar {
-  background-color: var(--app-bg);
+  background-color: transparent;
   flex-shrink: 0;
 }
 
@@ -102,7 +102,8 @@ export default {
   flex: 1;
   text-align: center;
   font-size: 32rpx;
-  font-weight: 600;
+  font-weight: 700;
+  letter-spacing: 0.2rpx;
   color: var(--app-text);
 }
 
