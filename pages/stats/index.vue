@@ -602,12 +602,6 @@
               }"
             />
           </view>
-          <view class="budget-meta">
-            <text
-              class="budget-meta-text"
-              :style="{ color: budgetExecution.over ? 'var(--app-danger)' : 'var(--app-text-3)' }"
-            >{{ budgetExecution.over ? '已超支' : '剩余' }} ¥{{ formatWanYuan(Math.abs(budgetExecution.remaining)) }}</text>
-          </view>
 
           <view class="budget-list">
             <view v-for="b in budgetExecution.items" :key="b.id" class="budget-item">
@@ -668,13 +662,11 @@
           <view class="avg-item">
             <text class="avg-label">日均{{ averageStatType === 'expense' ? '支出' : '收入' }}</text>
             <MoneyText :cents="averages.avgPerDay" :type="averageStatType" :size="38" :weight="700" />
-            <text class="avg-hint">{{ averages.daysPassed }} 天</text>
           </view>
           <view class="avg-split-line" />
           <view class="avg-item">
             <text class="avg-label">笔均{{ averageStatType === 'expense' ? '支出' : '收入' }}</text>
             <MoneyText :cents="averages.avgPerTxn" :type="averageStatType" :size="38" :weight="700" />
-            <text class="avg-hint">{{ averages.count }} 笔</text>
           </view>
         </view>
 
@@ -2735,18 +2727,6 @@ export default {
   border-radius: 999rpx;
 }
 
-/* 进度条下方的一行结论：剩余 / 超支金额 */
-.budget-meta {
-  display: flex;
-  justify-content: flex-end;
-  margin-top: 8rpx;
-}
-
-.budget-meta-text {
-  font-size: 20rpx;
-  font-variant-numeric: tabular-nums;
-}
-
 /* 逐条预算：名字 + 迷你进度条 + 百分比，一行一条 */
 .budget-list {
   display: flex;
@@ -3414,24 +3394,16 @@ export default {
 /*
  * 日均 / 笔均两块
  *
- * ★ 必须显式左对齐（用户本轮第 1 条）★
- *   用户原话：「统计页面平均值的日均和笔均要左对齐」。
- *
- *   这两个块里是「标签 + 大号金额 + 单位小字」三行，
- *   之前只写了 display:flex 没写对齐方式，在 App 的 WebView 里
- *   文本行会被 flex 的默认行为拉成整行居中/参差（不同机型表现还不一样），
- *   看起来像随手摆的。现在三个方向全部钉死：
- *     align-items: flex-start  各行的左边缘对齐
- *     text-align: left         行内文字左对齐
- *   这样「日均支出 / ¥x.xx / N 天」和「笔均支出 / ¥x.xx / N 笔」
- *   两块的行首在同一根竖线上。
+ * ★ 居中（用户本轮要求）★
+ *   标签和大金额都在各自半区居中；下方不再显示「N 天 / N 笔」，
+ *   只保留「日均 / 笔均」这个核心对比。
  */
 .avg-item {
   flex: 1;
   display: flex;
   flex-direction: column;
-  align-items: flex-start;
-  text-align: left;
+  align-items: center;
+  text-align: center;
   gap: 8rpx;
   padding: 4rpx 0;
 }
@@ -3449,11 +3421,6 @@ export default {
   font-size: 20rpx;
   font-weight: 500;
   letter-spacing: 1rpx;
-  color: var(--app-text-3);
-}
-
-.avg-hint {
-  font-size: 19rpx;
   color: var(--app-text-3);
 }
 
