@@ -140,6 +140,7 @@
                 <text class="rank-count-num">{{ cat.count }}</text>
                 <text class="rank-count-unit">笔</text>
               </view>
+              <text class="rank-pct">{{ sharePercent(cat.amount, categoryTotal) }}%</text>
               <view class="rank-amount">
                 <MoneyText :cents="cat.amount" :type="categoryStatType" :size="26" />
               </view>
@@ -220,6 +221,7 @@
                 <text class="rank-count-num">{{ acc.count }}</text>
                 <text class="rank-count-unit">笔</text>
               </view>
+              <text class="rank-pct">{{ sharePercent(acc.amount, accountViewMode === 'type' ? accountTypeTotal : accountTotal) }}%</text>
               <view class="rank-amount">
                 <MoneyText :cents="acc.amount" :type="accountStatType" :size="26" />
               </view>
@@ -1099,6 +1101,16 @@ export default {
     function signedWanYuan(cents) {
       const n = Number(cents) || 0
       return `${n < 0 ? '-' : ''}¥${formatWanYuan(n)}`
+    }
+
+    /**
+     * 排行行占比：金额 / 合计。
+     * 只作为一行小字展示，不铺背景、不画色块。
+     */
+    function sharePercent(amount, total) {
+      const t = Number(total) || 0
+      if (t <= 0) return 0
+      return Math.max(1, Math.min(100, Math.round(((Number(amount) || 0) / t) * 100)))
     }
     /** 预算执行情况（hasBudget=false 显示空态） */
     const budgetExecution = ref({ hasBudget: false, limit: 0, used: 0, remaining: 0, percent: 0, over: false, items: [] })
@@ -2477,6 +2489,7 @@ export default {
       comparison, comparisonType, comparisonLevel, momComparison, momLevel, momType,
       savings, savingsColor, savingsHint, savingsAll, savingsAllColor, savingsAllHint, budgetExecution,
       signedWanYuan,
+      sharePercent,
       // 恩格尔系数
       engel, engelLevel, engelColor, engelFoodNames,
       engelAll, engelAllText, engelAllLevel, engelAllColor,
@@ -2554,8 +2567,8 @@ export default {
 }
 
 .savings-value {
-  font-size: 52rpx;
-  font-weight: 600;
+  font-size: 54rpx;
+  font-weight: 700;
   line-height: 1.1;
   font-variant-numeric: tabular-nums;
 }
@@ -2730,8 +2743,8 @@ export default {
 }
 
 .engel-value {
-  font-size: 52rpx;
-  font-weight: 600;
+  font-size: 54rpx;
+  font-weight: 700;
   color: var(--app-text);
   font-variant-numeric: tabular-nums;
   line-height: 1.1;
@@ -2982,13 +2995,18 @@ export default {
 .rank-list {
   display: flex;
   flex-direction: column;
-  gap: 18rpx;
 }
 
 .rank-item {
   display: flex;
   align-items: center;
   gap: 12rpx;
+  padding: 16rpx 2rpx;
+  border-bottom: 1rpx solid var(--app-divider);
+}
+
+.rank-item:last-child {
+  border-bottom: none;
 }
 
 /*
@@ -3002,7 +3020,7 @@ export default {
 .rank-arrow {
   flex-shrink: 0;
   width: 20rpx;
-  font-size: 24rpx;
+  font-size: 22rpx;
   line-height: 1;
   color: var(--app-text-3);
   text-align: center;
@@ -3015,9 +3033,10 @@ export default {
   flex-shrink: 0;
 }
 
-/* 排行：名称列占满剩余空间，右侧依次是笔数、金额 */
+/* 排行：名称列占满剩余空间，右侧依次是笔数、占比、金额 */
 .rank-name {
-  font-size: 24rpx;
+  font-size: 25rpx;
+  font-weight: 500;
   color: var(--app-text);
   flex: 1;
   min-width: 0;
@@ -3026,26 +3045,35 @@ export default {
   white-space: nowrap;
 }
 
-/* 笔数：数字 + 「笔」，右对齐到金额前面 */
+/* 笔数：数字 + 「笔」，右对齐到占比前面 */
 .rank-count {
   display: flex;
   align-items: baseline;
   gap: 2rpx;
   flex-shrink: 0;
-  margin-right: 12rpx;
-  min-width: 64rpx;
+  min-width: 52rpx;
   justify-content: flex-end;
 }
 
 .rank-count-num {
-  font-size: 24rpx;
+  font-size: 22rpx;
   color: var(--app-text-2);
   font-weight: 500;
 }
 
 .rank-count-unit {
+  font-size: 18rpx;
+  color: var(--app-text-3);
+}
+
+/* 占比只做一行小字，不加底色 / 色块 */
+.rank-pct {
+  width: 56rpx;
+  flex-shrink: 0;
+  text-align: right;
   font-size: 20rpx;
   color: var(--app-text-3);
+  font-variant-numeric: tabular-nums;
 }
 
 /* 金额列固定宽度：金额位数变了，右端也不漂移 */
