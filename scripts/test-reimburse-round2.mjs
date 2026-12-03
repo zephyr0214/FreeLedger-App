@@ -95,17 +95,13 @@ check(
   true
 )
 check(
-  '周期与子规则都在胶囊行',
-  /class="quick-chips"/.test(cycTpl) && /recurrenceLabel/.test(cycTpl),
+  '周期与子规则合并为胶囊',
+  /class="quick-chips"/.test(cycTpl) && /ruleChipLabel/.test(cycTpl),
   true
 )
 check(
-  '「周期」和具体规则都在这一行',
-  /recurrenceLabel/.test(cycTpl) &&
-    /isWeekdayRecurrence/.test(cycTpl) &&
-    /form\.recurrence === 'monthly'/.test(cycTpl) &&
-    /form\.recurrence === 'yearly'/.test(cycTpl) &&
-    /form\.recurrence === 'interval'/.test(cycTpl),
+  '周期规则由统一弹层选择',
+  /<CycleRuleSheet/.test(cycTpl) && /openRuleSheet/.test(cycTpl),
   true
 )
 check('只有支出才显示这两个勾选', /form\.type === 'expense'/.test(cycTpl), true)

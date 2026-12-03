@@ -317,7 +317,7 @@ console.log('=== 5d. 记账面板标签格文案 ===')
    *   纯文本查找直接、不会错。
    */
   const panel = read('components/TxnPanel.vue')
-  check('标签格用 selectedTagDisplay', panel.includes("selectedTagDisplay || '请选择'"), true)
+  check('标签格用 selectedTagDisplay', panel.includes("selectedTagDisplay || '标签'"), true)
   check('selectedTagDisplay 是 computed', panel.includes('const selectedTagDisplay = computed('), true)
   check('单个标签直接显示名字', panel.includes('if (list.length === 1) return list[0].name'), true)
   check('多个标签显示「已选择N项」', panel.includes('已选择${nText}项'), true)

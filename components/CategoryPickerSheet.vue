@@ -350,7 +350,7 @@ export default {
 }
 
 .more-item {
-  width: 20%;
+  width: 16.6667%;
   display: flex;
   flex-direction: column;
   align-items: center;

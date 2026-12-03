@@ -36,6 +36,23 @@
       <!-- 金额：实时显示输入内容（算式或数字），点「完成」才结算 -->
       <view class="amount-area">
         <view class="amount-label-row">
+          <!--
+            币种选择：显示 ISO 缩写（CNY / JPY / USD），放在「金额」之前
+          -->
+          <picker
+            :value="currencyIndex"
+            :range="currencyNames"
+            @change="onCurrencyChange"
+          >
+            <view class="currency-picker">
+              <text
+                class="currency-code"
+                :style="{ color: form.currency === 'CNY' ? 'var(--app-text-2)' : primaryColor }"
+              >{{ form.currency }}</text>
+              <LineIcon name="chevronDown" :size="14" :color="iconInk" />
+            </view>
+          </picker>
+
           <text class="amount-label">{{ form.type === 'transfer' ? '转账金额' : '金额' }}</text>
           <!--
             汇率只读显示在「金额」后面
@@ -48,35 +65,7 @@
           </text>
         </view>
 
-        <!--
-          币种选择：金额左侧，显示 ISO 缩写（CNY / JPY / USD），默认 CNY
-          ★ 为什么显示缩写而不是符号 ★
-            日元和人民币符号都是 ¥，符号根本分不清是哪种钱。
-            缩写是最不容易误读的标识。
-        -->
         <view class="currency-row">
-          <picker
-            :value="currencyIndex"
-            :range="currencyNames"
-            @change="onCurrencyChange"
-          >
-            <view class="currency-picker">
-              <text
-                class="currency-code"
-                :style="{ color: form.currency === 'CNY' ? 'var(--app-text-2)' : primaryColor }"
-              >{{ form.currency }}</text>
-              <!--
-                线性向下箭头
-
-                ★ color 必须是真实色值，不能传 CSS 变量 ★
-                  LineIcon 把 SVG 编成 data URI 交给 <image> 加载，
-                  那是独立图片文档，解析不了 var(--app-text-3) ——
-                  传变量会得到无效 stroke，图标整个不显示（已踩）。
-                  所以用 iconInk 计算属性给出深浅两套真实色。
-              -->
-              <LineIcon name="chevronDown" :size="14" :color="iconInk" />
-            </view>
-          </picker>
           <view class="amount-row">
             <text class="amount-value"
               :class="{ 'is-raw': isRawInput }"
@@ -84,7 +73,10 @@
             >{{ amountDisplay || '0.00' }}</text>
           </view>
 
-          <!-- 当前分类：与下方分类格子同尺寸，靠右对齐最后一列 -->
+          <!--
+            当前分类：放在金额输入右侧，和分类宫格最后一列右对齐；
+            尺寸与宫格里的分类格子完全一致。
+          -->
           <view
             v-if="form.type !== 'transfer'"
             class="cat-item amount-cat-tile"
@@ -98,7 +90,7 @@
               <CategoryGlyph
                 :icon="currentCategory.icon"
                 :name="currentCategory.name"
-                size="42rpx"
+                size="50rpx"
                 :remote-size="60"
               />
             </view>
@@ -111,10 +103,6 @@
 
         <!--
           预览行：算式结果 + 外币折算，**同一行**
-          ★ 为什么要合并 ★
-            「= 20.00」和「≈ ¥144.80」原来是上下两行，
-            小屏上把下面的分类区挤下去了，而且两个都是为了
-            确认「这个数对不对」，放一起看才连贯。
           两者互不冲突：算式时显示左边，外币时显示右边，
           外币用算式输入时两个都显示。
         -->
@@ -129,8 +117,8 @@
       </view>
 
       <!--
-        分类：固定四行，每行 7 个，共 28 个位置
-        第 28 个位置是「更多」按钮（有超出分类时显示），
+        分类：固定三行，每行 6 个，共 18 个位置
+        第 18 个位置是「更多」按钮（有超出分类时显示），
         点它弹出完整分类面板。
       -->
       <view v-if="form.type !== 'transfer'" class="cat-rows">
@@ -147,7 +135,7 @@
               （以前这里是「深色实底 + 白图标」，选中时整块分类色，和流水对不上）
             -->
             <view class="cat-icon-wrap" :style="catIconStyle(cat, form.category_id === cat.id)">
-              <CategoryGlyph :icon="cat.icon" :name="cat.name" size="46rpx" :remote-size="60" />
+              <CategoryGlyph :icon="cat.icon" :name="cat.name" size="50rpx" :remote-size="60" />
             </view>
             <text
               class="cat-name"
@@ -157,7 +145,7 @@
             >{{ cat.name }}</text>
           </view>
 
-          <!-- 第 28 个位置：更多 -->
+          <!-- 第 18 个位置：更多 -->
           <view
             v-if="ri === categoryRows.length - 1 && moreRowItems.length > 0"
             class="cat-item cat-more"
@@ -238,7 +226,21 @@
               :class="{ 'is-placeholder': !form.to_account_id }"
             >{{ toAccountName || '请选择' }}</text>
           </view>
-          <view v-else class="quick-chip" @click="openTagPicker">
+
+          <view class="quick-chip" @click="openCalendar">
+            <text class="quick-chip-value">{{ dateChipLabel }}</text>
+          </view>
+
+          <view class="quick-chip" @click="openTimePicker">
+            <text class="quick-chip-value">{{ form.occurred_time }}</text>
+          </view>
+
+          <!-- 标签放在时间后面；未选择时只显示「标签」两个字 -->
+          <view
+            v-if="form.type !== 'transfer'"
+            class="quick-chip"
+            @click="openTagPicker"
+          >
             <view
               v-if="selectedTags.length"
               class="qc-tag-dot"
@@ -247,15 +249,7 @@
             <text
               class="quick-chip-value"
               :class="{ 'is-placeholder': !selectedTags.length }"
-            >{{ selectedTagDisplay || '请选择' }}</text>
-          </view>
-
-          <view class="quick-chip" @click="openCalendar">
-            <text class="quick-chip-value">{{ dateChipLabel }}</text>
-          </view>
-
-          <view class="quick-chip" @click="openTimePicker">
-            <text class="quick-chip-value">{{ form.occurred_time }}</text>
+            >{{ selectedTagDisplay || '标签' }}</text>
           </view>
 
           <ExcludeFlags
@@ -649,15 +643,15 @@ export default {
     )
 
     /**
-     * 分类固定四行，每行 7 个位置（最多 28 个）。
+     * 分类固定三行，每行 6 个位置（最多 18 个）。
      *
      * 规则：
-     *   - 分类 ≤ 27 个：全部直接显示，不需要「更多」
-     *   - 分类 > 27 个：前 27 个直接显示，第 28 个位置是「更多」按钮
+     *   - 分类 ≤ 17 个：全部直接显示，不需要「更多」
+     *   - 分类 > 17 个：前 17 个直接显示，第 18 个位置是「更多」按钮
      */
-    const CAT_SLOTS = 28
-    const PER_ROW = 7
-    const CAT_ROWS = 4
+    const CAT_SLOTS = 18
+    const PER_ROW = 6
+    const CAT_ROWS = 3
     /** 「更多」按钮占掉一个位置，实际直接显示的分类上限 */
     const DIRECT_MAX = CAT_SLOTS - 1
 
@@ -673,7 +667,7 @@ export default {
       return rows
     })
 
-    /** 「更多」面板里要显示的分类（第 28 个位置之后的） */
+    /** 「更多」面板里要显示的分类（第 18 个位置之后的） */
     const moreRowItems = computed(() => {
       const list = gridCategoryList.value
       return list.length > DIRECT_MAX ? list.slice(DIRECT_MAX) : []
@@ -1798,11 +1792,10 @@ export default {
 /* 当前分类：金额区最右侧的轻胶囊 */
 /* 当前分类：尺寸与下方分类格子完全一致，右边缘对齐最后一列 */
 .amount-cat-tile {
-  width: 92rpx;
+  width: 108rpx;
   flex-shrink: 0;
-  /* 宫格 7 列 × 92 + 6×6 后右侧余 6rpx；
-     让选中分类的右边缘与最后一列严格对齐 */
-  margin-right: 6rpx;
+  /* 宫格 6 列 × 108 + 5×7 后右侧余 3rpx */
+  margin-right: 3rpx;
 }
 
 .amount-cat-name {
@@ -1840,7 +1833,7 @@ export default {
 
 .cat-row {
   display: flex;
-  gap: 6rpx;
+  gap: 7rpx;
   flex-shrink: 0;
 }
 
@@ -1849,13 +1842,13 @@ export default {
   flex-direction: column;
   align-items: center;
   flex-shrink: 0;
-  width: 92rpx;
+  width: 108rpx;
   gap: 4rpx;
 }
 
 .cat-icon-wrap {
-  width: 60rpx;
-  height: 60rpx;
+  width: 64rpx;
+  height: 64rpx;
   border-radius: 50%;
   display: flex;
   align-items: center;
@@ -1874,7 +1867,7 @@ export default {
 }
 
 .cat-name {
-  font-size: 20rpx;
+  font-size: 22rpx;
   text-align: center;
   max-width: 100%;
   overflow: hidden;
@@ -1890,7 +1883,7 @@ export default {
 }
 
 .cat-more-dots {
-  font-size: 30rpx;
+  font-size: 32rpx;
   font-weight: 600;
   color: var(--app-text-3);
   line-height: 1;

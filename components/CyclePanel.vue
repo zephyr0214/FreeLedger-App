@@ -48,15 +48,7 @@
       <!-- 金额 -->
       <view class="amount-area">
         <view class="amount-label-row">
-          <text class="amount-label">{{ form.type === 'transfer' ? '转账金额' : '金额' }}</text>
-          <!-- 汇率只读显示（与记账面板同款，不可手动改） -->
-          <text v-if="isForeign && exchangeRate > 0" class="rate-inline">
-            汇率 {{ formatRate(exchangeRate) }}
-          </text>
-        </view>
-
-        <!-- 币种选择（显示 ISO 缩写）：与记账面板保持一致 -->
-        <view class="currency-row">
+          <!-- 币种选择：放在「金额」之前 -->
           <picker
             :value="currencyIndex"
             :range="currencyNames"
@@ -67,10 +59,18 @@
                 class="currency-code"
                 :style="{ color: form.currency === 'CNY' ? 'var(--app-text-2)' : primaryColor }"
               >{{ form.currency }}</text>
-              <!-- 线性向下箭头，与记账面板一致（color 必须真实色值，不能传 CSS 变量） -->
               <LineIcon name="chevronDown" :size="14" :color="iconInk" />
             </view>
           </picker>
+
+          <text class="amount-label">{{ form.type === 'transfer' ? '转账金额' : '金额' }}</text>
+          <!-- 汇率只读显示（与记账面板同款，不可手动改） -->
+          <text v-if="isForeign && exchangeRate > 0" class="rate-inline">
+            汇率 {{ formatRate(exchangeRate) }}
+          </text>
+        </view>
+
+        <view class="currency-row">
           <view class="amount-row">
             <text
               class="amount-value"
@@ -79,7 +79,7 @@
             >{{ amountDisplay || '0.00' }}</text>
           </view>
 
-          <!-- 当前分类：与宫格同尺寸，右对齐最后一列 -->
+          <!-- 当前分类：放在金额输入右侧，和宫格最后一列右对齐 -->
           <view
             v-if="form.type !== 'transfer'"
             class="cat-item amount-cat-tile"
@@ -93,7 +93,7 @@
               <CategoryGlyph
                 :icon="currentCategory.icon"
                 :name="currentCategory.name"
-                size="46rpx"
+                size="50rpx"
                 :remote-size="60"
               />
             </view>
@@ -114,7 +114,7 @@
         </view>
       </view>
 
-      <!-- 分类：固定四行，每行 7 个，第 28 个位置是「更多」 -->
+      <!-- 分类：固定三行，每行 6 个，第 18 个位置是「更多」 -->
       <view v-if="form.type !== 'transfer'" class="cat-rows">
         <view v-for="(row, ri) in categoryRows" :key="ri" class="cat-row">
           <view
@@ -129,7 +129,7 @@
               （以前这里是「深色实底 + 白图标」，选中时整块分类色，和流水对不上）
             -->
             <view class="cat-icon-wrap" :style="catIconStyle(cat, form.category_id === cat.id)">
-              <CategoryGlyph :icon="cat.icon" :name="cat.name" size="46rpx" :remote-size="60" />
+              <CategoryGlyph :icon="cat.icon" :name="cat.name" size="50rpx" :remote-size="60" />
             </view>
             <text
               class="cat-name"
@@ -190,42 +190,8 @@
             >{{ toAccountName || '请选择' }}</text>
           </view>
 
-          <view class="quick-chip" @click="openRecurrencePicker">
-            <text class="quick-chip-value">{{ recurrenceLabel }}</text>
-          </view>
-
-          <view
-            v-if="isWeekdayRecurrence"
-            class="quick-chip"
-            @click="openWeekdayPicker"
-          >
-            <text class="quick-chip-value">{{ weekdayLabel }}</text>
-          </view>
-          <view
-            v-else-if="form.recurrence === 'monthly'"
-            class="quick-chip"
-            @click="openDayPicker"
-          >
-            <text class="quick-chip-value">{{ dayOfMonthLabel }}</text>
-          </view>
-          <picker
-            v-else-if="form.recurrence === 'yearly'"
-            class="qc-picker"
-            mode="multiSelector"
-            :range="yearlyRanges"
-            :value="yearlyValue"
-            @change="onYearlyPick"
-          >
-            <view class="quick-chip">
-              <text class="quick-chip-value">{{ monthDayLabel }}</text>
-            </view>
-          </picker>
-          <view
-            v-else-if="form.recurrence === 'interval'"
-            class="quick-chip"
-            @click="openIntervalPrompt"
-          >
-            <text class="quick-chip-value">{{ intervalDaysLabel }}</text>
+          <view class="quick-chip" @click="openRuleSheet">
+            <text class="quick-chip-value">{{ ruleChipLabel }}</text>
           </view>
 
           <ExcludeFlags
@@ -278,29 +244,6 @@
       @picked="onToAccountPicked"
     />
 
-    <!-- 周期规则：与账户/选项单选面板同一套自绘样式 -->
-    <OptionPickerSheet
-      v-model="showRecurrencePicker"
-      title="触发周期"
-      :options="recurrenceOptions"
-      :selected-key="form.recurrence"
-      @picked="onRecurrencePicked"
-    />
-    <OptionPickerSheet
-      v-model="showWeekdayPicker"
-      title="每周几"
-      :options="weekdayOptions"
-      :selected-key="String(form.weekday)"
-      @picked="onWeekdayPicked"
-    />
-    <OptionPickerSheet
-      v-model="showDayPicker"
-      title="每月几号"
-      :options="dayOptions"
-      :selected-key="String(form.day_of_month)"
-      @picked="onDayPicked"
-    />
-
     <!--
       更多分类：按一级分类分组的网格面板。
       ★ 与记账弹层共用同一个组件（components/CategoryPickerSheet.vue）★
@@ -316,10 +259,20 @@
       @category-created="onCategoryCreated"
     />
 
+    <!-- 周期规则：重复方式 + 周几/几号/年份日期/间隔天数，同一个弹层选完 -->
+    <CycleRuleSheet
+      v-model="showRuleSheet"
+      :recurrence="form.recurrence"
+      :weekday="form.weekday"
+      :day-of-month="form.day_of_month"
+      :month-of-year="form.month_of_year"
+      :interval-days="form.interval_days"
+      @rule-confirm="onRuleConfirm"
+    />
+
     <AppDialog />
   </wd-popup>
 </template>
-
 <script>
 import { ref, reactive, computed, watch, onUnmounted } from 'vue'
 import NumberKeyboard from './NumberKeyboard.vue'
@@ -336,6 +289,7 @@ import { fetchLatestRates } from '@/api/exchangeRate.js'
 import { evaluateAmount } from '@/utils/money.js'
 import CategoryGlyph from '@/components/CategoryGlyph.vue'
 import AccountIcon from '@/components/AccountIcon.vue'
+import CycleRuleSheet from '@/components/CycleRuleSheet.vue'
 import { sortCategoriesByUsage, isSelectableCategory } from '@/utils/categorySort.js'
 import { categoryIconFullStyle } from '@/utils/categoryIcon.js'
 import { getCategoryTxnCounts } from '@/api/stats.js'
@@ -343,7 +297,6 @@ import { confirmDialog, alertDialog, promptDialog } from '@/utils/dialog.js'
 import { toDayKey } from '@/utils/date.js'
 import { pushLayer } from '@/utils/layerStack.js'
 import AccountPickerSheet from '@/components/AccountPickerSheet.vue'
-import OptionPickerSheet from '@/components/OptionPickerSheet.vue'
 
 const WEEKDAY_NAMES = ['', '周一', '周二', '周三', '周四', '周五', '周六', '周日']
 const RECURRENCES = [
@@ -357,7 +310,7 @@ const RECURRENCES = [
 
 export default {
   name: 'CyclePanel',
-  components: { AccountPickerSheet, OptionPickerSheet, NumberKeyboard, AppDialog, CategoryPickerSheet, LineIcon, ExcludeFlags, CategoryGlyph, AccountIcon },
+  components: { AccountPickerSheet, NumberKeyboard, AppDialog, CategoryPickerSheet, LineIcon, ExcludeFlags, CategoryGlyph, AccountIcon, CycleRuleSheet },
   props: {
     modelValue: { type: Boolean, default: false },
     /** 编辑已有周期时传入 */
@@ -490,6 +443,7 @@ export default {
     const showRecurrencePicker = ref(false)
     const showWeekdayPicker = ref(false)
     const showDayPicker = ref(false)
+    const showRuleSheet = ref(false)
     const showMoreCategories = ref(false)
 
     /* ------------------------------------------------------ 计算属性 */
@@ -529,10 +483,10 @@ export default {
       categories.value.find((c) => c.id === form.category_id) || null
     )
 
-    const CAT_SLOTS = 28
-    const PER_ROW = 7
-    const CAT_ROWS = 4
-    const DIRECT_MAX = 27
+    const CAT_SLOTS = 18
+    const PER_ROW = 6
+    const CAT_ROWS = 3
+    const DIRECT_MAX = 17
 
     const categoryRows = computed(() => {
       const list = gridCategoryList.value
@@ -647,6 +601,16 @@ export default {
     /** 每间隔天：N 天 */
     const intervalDaysLabel = computed(() => `${Math.max(1, Number(form.interval_days) || 1)} 天`)
 
+    /** 周期胶囊只显示一条完整规则，例如「每月 15 号」 */
+    const ruleChipLabel = computed(() => {
+      const base = recurrenceLabel.value
+      if (isWeekdayRecurrence.value) return `${base} ${weekdayLabel.value}`
+      if (form.recurrence === 'monthly') return `${base} ${dayOfMonthLabel.value}`
+      if (form.recurrence === 'yearly') return `${base} ${monthDayLabel.value}`
+      if (form.recurrence === 'interval') return `每 ${intervalDaysLabel.value}`
+      return base
+    })
+
     /** 每周 / 每两周都要选周几 */
     const isWeekdayRecurrence = computed(
       () => form.recurrence === 'weekly' || form.recurrence === 'biweekly'
@@ -740,6 +704,22 @@ export default {
 
     function openRecurrencePicker() {
       showRecurrencePicker.value = true
+    }
+
+    /** 打开统一周期规则弹层 */
+    function openRuleSheet() {
+      showRuleSheet.value = true
+    }
+
+    /** 统一周期弹层确认：一次性写回重复方式与参数 */
+    function onRuleConfirm(rule) {
+      if (!rule) return
+      form.recurrence = rule.recurrence
+      form.weekday = rule.weekday
+      form.day_of_month = rule.day_of_month
+      form.month_of_year = rule.month_of_year
+      form.interval_days = rule.interval_days
+      showRuleSheet.value = false
     }
 
     function openWeekdayPicker() {
@@ -1125,6 +1105,11 @@ export default {
     bindSheet('cycWeekdayPicker', showWeekdayPicker)
     bindSheet('cycDayPicker', showDayPicker)
     /*
+     * ★ 周期规则弹层不在这里登记 ★
+     *   它是独立组件 CycleRuleSheet，由组件自己 pushLayer / 摘掉。
+     *   两边都登记会在栈里留两条记录，侧滑返回要按两次。
+     */
+    /*
      * ★ 「更多分类」不在这里登记 ★
      *   它现在是独立组件 CategoryPickerSheet，
      *   由那个组件自己 pushLayer / 摘掉（见 components/CategoryPickerSheet.vue）。
@@ -1171,6 +1156,7 @@ export default {
       dayOptions, dayOfMonthLabel, onFlagsUpdate, reimburseDisabled,
       isWeekdayRecurrence, yearlyRanges, yearlyValue, monthDayLabel,
       intervalDaysLabel, onYearlyPick, openIntervalPrompt,
+      ruleChipLabel, showRuleSheet, openRuleSheet, onRuleConfirm,
       showAccountPicker, showToAccountPicker, showRecurrencePicker,
       showWeekdayPicker, showDayPicker,
       catIconStyle, switchType, pickCategory,
@@ -1288,7 +1274,7 @@ export default {
 /* 金额标签行：标签 + 只读汇率（与 TxnPanel 同款） */
 .amount-label-row {
   display: flex;
-  align-items: baseline;
+  align-items: center;
   gap: 14rpx;
 }
 
@@ -1378,7 +1364,7 @@ export default {
 
 .cat-row {
   display: flex;
-  gap: 6rpx;
+  gap: 7rpx;
   flex-shrink: 0;
 }
 
@@ -1387,13 +1373,13 @@ export default {
   flex-direction: column;
   align-items: center;
   flex-shrink: 0;
-  width: 92rpx;
+  width: 108rpx;
   gap: 4rpx;
 }
 
 .cat-icon-wrap {
-  width: 60rpx;
-  height: 60rpx;
+  width: 64rpx;
+  height: 64rpx;
   border-radius: 50%;
   box-sizing: border-box;
   display: flex;
@@ -1412,7 +1398,7 @@ export default {
 }
 
 .cat-name {
-  font-size: 20rpx;
+  font-size: 22rpx;
   text-align: center;
   max-width: 100%;
   overflow: hidden;
@@ -1427,7 +1413,7 @@ export default {
 }
 
 .cat-more-dots {
-  font-size: 30rpx;
+  font-size: 32rpx;
   font-weight: 600;
   color: var(--app-text-3);
   line-height: 1;
@@ -1528,9 +1514,10 @@ export default {
  */
 /* 当前分类：与下方宫格同尺寸，右边缘对齐最后一列 */
 .amount-cat-tile {
-  width: 92rpx;
+  width: 108rpx;
   flex-shrink: 0;
-  margin-right: 6rpx;
+  /* 宫格 6 列 × 108 + 5×7 后右侧余 3rpx */
+  margin-right: 3rpx;
 }
 
 .amount-cat-name {

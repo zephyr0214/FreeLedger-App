@@ -4,15 +4,15 @@
  *   node scripts/test-cat-width.mjs
  *
  * 规则：
- *   - 固定四行，每行 7 个位置（最多 28 个）
- *   - 分类 ≤ 27 个：全部直接显示，不需要「更多」
- *   - 分类 > 27 个：前 27 个直接显示，第 28 个位置是「更多」
+ *   - 固定三行，每行 6 个位置（最多 18 个）
+ *   - 分类 ≤ 17 个：全部直接显示，不需要「更多」
+ *   - 分类 > 17 个：前 17 个直接显示，第 18 个位置是「更多」
  */
 
-const CAT_SLOTS = 28
-const PER_ROW = 7
-const ROWS = 4
-const DIRECT_MAX = 27
+const CAT_SLOTS = 18
+const PER_ROW = 6
+const ROWS = 3
+const DIRECT_MAX = 17
 
 /** 按规则分配，返回每行实际占用的位置数（最后一项可能是「更多」占位） */
 function splitRows(catCount) {
@@ -31,7 +31,7 @@ function splitRows(catCount) {
 let fail = 0
 
 console.log('=== 分配规则 ===')
-for (const n of [0, 1, 5, 7, 8, 15, 27, 28, 50]) {
+for (const n of [0, 1, 5, 6, 7, 15, 17, 18, 50]) {
   const rows = splitRows(n)
   const direct = n <= DIRECT_MAX ? n : DIRECT_MAX
   const more = n > DIRECT_MAX
@@ -48,9 +48,9 @@ for (const n of [0, 1, 5, 7, 8, 15, 27, 28, 50]) {
     console.log('    ✗ 不是四行结构')
     fail++
   }
-  // 断言 2：每行不超过 7 个位置
+  // 断言 2：每行不超过 6 个位置
   if (rows.some((r) => r > PER_ROW)) {
-    console.log('    ✗ 单行超过 7 个')
+    console.log('    ✗ 单行超过 6 个')
     fail++
   }
   // 断言 3：直接显示的数量正确
@@ -59,9 +59,9 @@ for (const n of [0, 1, 5, 7, 8, 15, 27, 28, 50]) {
     console.log(`    ✗ 实际显示 ${shown} 个，应为 ${direct} 个`)
     fail++
   }
-  // 断言 4：总位置不超过 28
+  // 断言 4：总位置不超过 18
   if (rows.reduce((a, b) => a + b, 0) > CAT_SLOTS) {
-    console.log('    ✗ 总位置超过 28')
+    console.log('    ✗ 总位置超过 18')
     fail++
   }
   // 断言 5：超出时必须有「更多」按钮
