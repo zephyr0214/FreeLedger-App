@@ -117,8 +117,33 @@
             </view>
           </view>
 
-          <!-- 下方：今日收入 / 本月收入 / 本月结余
-               ★ 结余按正负着色 ★ 正数绿、负数红，一眼看出盈亏 -->
+          <!--
+            先给结论：本月结余单独一条横条
+            ★ 本轮重构 ★
+              三个小数字挤在一行时，「结余」和另外两个收入指标没有主次；
+              把它抽成一条独立横条，配「盈余 / 超支 / 持平」标签，
+              一屏之内先看到本月盈亏，再看收入细节。
+          -->
+          <view class="ov-balance">
+            <view class="ov-balance-left">
+              <text class="ov-item-label">本月结余</text>
+              <MoneyText
+                :cents="overview.monthBalance"
+                variant="balance"
+                :size="34"
+                :weight="700"
+              />
+            </view>
+            <text
+              class="ov-balance-tag"
+              :class="{
+                'is-up': overview.monthBalance > 0,
+                'is-down': overview.monthBalance < 0
+              }"
+            >{{ overview.monthBalance > 0 ? '盈余' : overview.monthBalance < 0 ? '超支' : '持平' }}</text>
+          </view>
+
+          <!-- 下方：今日收入 / 本月收入 -->
           <view class="ov-split">
             <view class="ov-item">
               <text class="ov-item-label">今日收入</text>
@@ -128,16 +153,6 @@
             <view class="ov-item">
               <text class="ov-item-label">本月收入</text>
               <MoneyText :cents="overview.monthIncome" type="income" :size="30" :weight="500" />
-            </view>
-            <view class="ov-divider" />
-            <view class="ov-item">
-              <text class="ov-item-label">本月结余</text>
-              <MoneyText
-                :cents="overview.monthBalance"
-                variant="balance"
-                :size="30"
-                :weight="500"
-              />
             </view>
           </view>
 
@@ -1502,6 +1517,7 @@ export default {
 .ov-month-nav,
 .ov-top,
 .ov-split,
+.ov-balance,
 .ov-budgets {
   position: relative;
   z-index: 1;
@@ -1628,6 +1644,48 @@ export default {
   width: 1rpx;
   height: 36rpx;
   background: linear-gradient(180deg, transparent, var(--app-line) 30%, var(--app-line) 70%, transparent);
+}
+
+/* 本月结余：单独一条横条，比挤在三列里更有「结论感」 */
+.ov-balance {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 16rpx;
+  margin-top: 16rpx;
+  padding: 14rpx 18rpx;
+  border-radius: 18rpx;
+  background-color: var(--app-card-2);
+  border: 1rpx solid var(--app-line);
+}
+
+.ov-balance-left {
+  display: flex;
+  align-items: baseline;
+  gap: 14rpx;
+  min-width: 0;
+}
+
+.ov-balance-tag {
+  flex-shrink: 0;
+  padding: 5rpx 12rpx;
+  border-radius: 999rpx;
+  font-size: 19rpx;
+  font-weight: 600;
+  line-height: 1;
+  letter-spacing: 0.5rpx;
+  color: var(--app-text-3);
+  background-color: var(--app-card);
+}
+
+.ov-balance-tag.is-up {
+  color: var(--app-success);
+  background-color: rgba(7, 193, 96, 0.12);
+}
+
+.ov-balance-tag.is-down {
+  color: var(--app-danger);
+  background-color: rgba(238, 10, 36, 0.12);
 }
 
 /* 下方预算：嵌在概览卡里的一层浅面板，和上半部分拉开层次 */
@@ -2162,6 +2220,70 @@ export default {
 .txn-day {
   font-size: 20rpx;
   color: var(--app-text-3);
+}
+
+/* ================= 深色模式：把卡片从纯黑背景里「抬」起来 =================
+ *
+ * ★ 为什么不只依赖 --app-card ★
+ *   深色下 --app-bg 是 #000、--app-card 是 #1C1C1E，只差 28 级；
+ *   卡片和背景贴在一起时，圆角、投影都看不出来，界面会发平。
+ *   这里给首页的几张主卡片单独铺一层更深的「石墨渐变」，
+ *   再用极细的白色描边 + 内高光模拟材质边缘。
+ *
+ * ★ 只覆盖首页 ★
+ *   不改全局 --app-card，避免影响其他页面已经调好的层次。
+ */
+.wot-theme-dark .overview-card {
+  background:
+    radial-gradient(95% 70% at 100% 0%, var(--app-primary-light) 0%, transparent 58%),
+    linear-gradient(145deg, #202024 0%, #17171a 58%, #121214 100%);
+  border-color: rgba(255, 255, 255, 0.08);
+  box-shadow:
+    0 30rpx 70rpx -40rpx rgba(0, 0, 0, 0.9),
+    0 2rpx 8rpx rgba(0, 0, 0, 0.35),
+    inset 0 1rpx 0 rgba(255, 255, 255, 0.07);
+}
+
+.wot-theme-dark .ov-month-btn {
+  background-color: rgba(255, 255, 255, 0.06);
+  border-color: rgba(255, 255, 255, 0.08);
+}
+
+.wot-theme-dark .ov-balance,
+.wot-theme-dark .ov-budgets {
+  background-color: rgba(255, 255, 255, 0.045);
+  border-color: rgba(255, 255, 255, 0.06);
+}
+
+.wot-theme-dark .day-card {
+  background-color: #17171a;
+  border-color: rgba(255, 255, 255, 0.07);
+  box-shadow:
+    0 18rpx 44rpx -36rpx rgba(0, 0, 0, 0.85),
+    inset 0 1rpx 0 rgba(255, 255, 255, 0.05);
+}
+
+/* 右滑容器自带底色；深色下必须跟 day-card 同色，否则每行会浮出一块浅灰 */
+.wot-theme-dark .txn-swipe {
+  background-color: #17171a;
+}
+
+.wot-theme-dark .calendar-shell :deep(.cal-card) {
+  background-color: #17171a;
+  border-color: rgba(255, 255, 255, 0.07);
+  box-shadow:
+    0 18rpx 44rpx -34rpx rgba(0, 0, 0, 0.8),
+    inset 0 1rpx 0 rgba(255, 255, 255, 0.05);
+}
+
+.wot-theme-dark .section-more {
+  background-color: rgba(255, 255, 255, 0.055);
+  border-color: rgba(255, 255, 255, 0.07);
+}
+
+.wot-theme-dark .section-empty {
+  background-color: #17171a;
+  border-color: rgba(255, 255, 255, 0.07);
 }
 
 /* ============ 正在解析占位行 ============ */
