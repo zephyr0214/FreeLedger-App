@@ -44,7 +44,7 @@
  *   scripts/test-version.mjs 会核对：
  *     manifest.json 是否同步、次版本号是否等于 SCHEMA_VERSION。
  */
-export const APP_VERSION = '1.26.2'
+export const APP_VERSION = '1.26.3'
 
 /**
  * 三段式版本号（兜底补零）
@@ -167,6 +167,27 @@ export const APP_VERSION_LABEL = `v${APP_VERSION}`
  *   日志是写给用户看的（「修复了…」）。
  */
 export const RELEASES = [
+  {
+    version: '1.26.3',
+    date: '2026-12-03',
+    schemaVersion: 26,
+    sections: [
+      {
+        title: '优化',
+        items: [
+          '平均值面板的分类行可点击进入对应流水'
+        ]
+      },
+      {
+        title: '修复',
+        items: [
+          '统计排行跳全部交易时丢失已生效的标签 / 分类筛选',
+          '自定义日期区间面板无法用侧滑 / 返回键收起',
+          '子预算「X 项」数字两侧空格不一致'
+        ]
+      }
+    ]
+  },
   {
     version: '1.26.2',
     date: '2026-12-02',
