@@ -42,6 +42,7 @@ import { monthRange, toMonthKey, toDayKey, monthProgress, shiftMonth, shiftDay, 
  */
 import { buildCompareRange, changePercent } from '../utils/compareRange.js'
 import { ACCOUNT_TYPES } from './account.js'
+import { listTags } from './tag.js'
 // 结转口径只定义在 api/budget.js 一处，统计层复用同一个纯函数 ——
 // 两边各写一遍算法，迟早会出现「预算页说到这月还剩 100、详情页说 90」。
 
@@ -1216,10 +1217,23 @@ export async function getSubCategoryAveragesRange(range, type = 'expense') {
   })
 }
 
-/* ---------------------------------------------------------- Top N 消费 */
+/* ---------------------------------------------------------- Top N 流水 */
 
-/** Top N 主体 */
-async function topExpensesByScope(scope, limit) {
+/**
+ * Top N 流水主体。
+ *
+ * ★ 为什么把 type 做成参数 ★
+ *   AI 对话现在要同时给出「支出最高的几笔」和「收入最高的几笔」，
+ *   两者的 SQL 只差 type 一个条件，没必要复制两份查询。
+ *   统计口径仍然只认 exclude_from_stats = 0：
+ *   借入/借出、待报销这些资金往来不能混进「最高收入 / 最高支出」。
+ *
+ * @param {object} scope rangeScope/monthScope 的结果
+ * @param {number} limit
+ * @param {'expense'|'income'} type
+ */
+async function topTxnsByScope(scope, limit, type = 'expense') {
+  const sqlType = type === 'income' ? 'income' : 'expense'
   const rows = await query(
     `SELECT t.id, t.amount_cents, t.note, t.occurred_day, t.occurred_at,
             c.name AS category_name, c.icon AS category_icon, c.color AS category_color,
@@ -1227,10 +1241,10 @@ async function topExpensesByScope(scope, limit) {
      FROM txn t
      LEFT JOIN category c ON c.id = t.category_id
      LEFT JOIN account  a ON a.id = t.account_id
-     WHERE t.deleted_at IS NULL AND t.type='expense' AND ${NOT_EXCLUDED_STATS}${withScope('', scope)}
+     WHERE t.deleted_at IS NULL AND t.type = ? AND ${NOT_EXCLUDED_STATS}${withScope('', scope)}
      ORDER BY t.amount_cents DESC
      LIMIT ?`,
-    scope.params.concat([Number(limit) || 10])
+    [sqlType].concat(scope.params, [Number(limit) || 10])
   )
 
   /*
@@ -1693,16 +1707,34 @@ export async function getBudgetExecution(range) {
 }
 
 export async function getTopExpenses(monthKey, limit = 10) {
-  return topExpensesByScope(monthScope(monthKey), limit)
+  return topTxnsByScope(monthScope(monthKey), limit, 'expense')
 }
 
 /**
- * 按任意日期区间的 Top N 消费（结构与 getTopExpenses 相同）
+ * 按任意日期区间的 Top N 支出（结构与 getTopExpenses 相同）
  * @param {{startDay?:string,endDay?:string,monthKey?:string}} range
  * @param {number} limit
  */
 export async function getTopExpensesRange(range, limit = 10) {
-  return topExpensesByScope(rangeScope(range), limit)
+  return topTxnsByScope(rangeScope(range), limit, 'expense')
+}
+
+export async function getTopIncome(monthKey, limit = 10) {
+  return topTxnsByScope(monthScope(monthKey), limit, 'income')
+}
+
+/**
+ * 按任意日期区间的 Top N 收入。
+ *
+ * 与支出 Top N 共用同一套查询/标签补全逻辑：
+ * 收入同样只统计 exclude_from_stats = 0 的流水，
+ * 借入、借款收回这类资金往来不会被当成「收入最高」。
+ *
+ * @param {{startDay?:string,endDay?:string,monthKey?:string}} range
+ * @param {number} limit
+ */
+export async function getTopIncomeRange(range, limit = 10) {
+  return topTxnsByScope(rangeScope(range), limit, 'income')
 }
 
 /* ------------------------------------------------------------ 预算情况 */
@@ -2216,6 +2248,98 @@ export async function getBudgetUsageRange(range) {
 /* ---------------------------------------------------- AI 用的紧凑摘要 */
 
 /**
+ * 把支出 / 收入两套标签统计合并成一份「标签概况」。
+ *
+ * ★ 为什么要把两边合并 ★
+ *   用户问「标签数据」时可能同时关心某个标签花了多少、赚了多少；
+ *   只给当前 metric 的一边，模型会缺一半信息。
+ *   合并后按「收支总额」排序，模型能看到最活跃的标签。
+ *
+ * ★ 为什么还要 tagCount ★
+ *   tags 最多只带 20 个；tagCount 是区间内有收支金额的标签总数。
+ *   模型据此知道「还有标签没列出来」，不会把前 20 个当成全部。
+ *
+ * @param {Array} expenseRows getTagStatsRange(range, 'expense')
+ * @param {Array} incomeRows  getTagStatsRange(range, 'income')
+ * @param {number} limit      tags 最多返回多少个（默认 20）
+ * @returns {{tagCount:number, tags:Array<{name:string,expense:number,income:number,balance:number,count:number}>}}
+ */
+export function buildTagOverview(expenseRows, incomeRows, limit = 20) {
+  const map = new Map()
+
+  const addRows = (rows, field) => {
+    for (const row of Array.isArray(rows) ? rows : []) {
+      if (!row) continue
+      const key = row.id || row.name
+      if (!key) continue
+      let item = map.get(key)
+      if (!item) {
+        item = { name: row.name || '未命名', expense_cents: 0, income_cents: 0, count: 0 }
+        map.set(key, item)
+      }
+      item[field] += Number(row.amount) || 0
+      item.count += Number(row.count) || 0
+    }
+  }
+
+  addRows(expenseRows, 'expense_cents')
+  addRows(incomeRows, 'income_cents')
+
+  const all = Array.from(map.values())
+    .filter((t) => t.expense_cents > 0 || t.income_cents > 0)
+    .sort((a, b) => (b.expense_cents + b.income_cents) - (a.expense_cents + a.income_cents))
+
+  const max = Math.max(1, Number(limit) || 20)
+  return {
+    tagCount: all.length,
+    tags: all.slice(0, max).map((t) => ({
+      name: t.name,
+      expense: Math.round(t.expense_cents / 100),
+      income: Math.round(t.income_cents / 100),
+      balance: Math.round((t.income_cents - t.expense_cents) / 100),
+      count: t.count
+    }))
+  }
+}
+
+/**
+ * 全部标签的概况（不按时间区间过滤）。
+ *
+ * 数据来源是 api/tag.js 的 listTags(true)：
+ *   txn_count 含全部未删除流水；expense/income 只算 exclude_from_stats = 0 的金额。
+ * 这里按「使用笔数」取前 N 个，并给出总数 / 已用数 / 归档数，
+ * 让 AI 能回答「我有多少个标签」「哪些标签用得最多」这类问题。
+ *
+ * @param {Array} tags listTags(true) 的结果
+ * @param {number} limit
+ */
+export function buildAllTimeTagOverview(tags, limit = 20) {
+  const list = Array.isArray(tags) ? tags : []
+  const active = list.filter((t) => {
+    return Number(t.txn_count) > 0 || Number(t.income_cents) > 0 || Number(t.expense_cents) > 0
+  })
+  const sorted = active.slice().sort((a, b) => {
+    const byCount = (Number(b.txn_count) || 0) - (Number(a.txn_count) || 0)
+    if (byCount !== 0) return byCount
+    return Math.abs(Number(b.balance_cents) || 0) - Math.abs(Number(a.balance_cents) || 0)
+  })
+  const max = Math.max(1, Number(limit) || 20)
+  return {
+    total: list.length,
+    used: active.length,
+    archived: list.filter((t) => !!t.archived).length,
+    tags: sorted.slice(0, max).map((t) => ({
+      name: t.name,
+      count: Number(t.txn_count) || 0,
+      expense: Math.round((Number(t.expense_cents) || 0) / 100),
+      income: Math.round((Number(t.income_cents) || 0) / 100),
+      balance: Math.round((Number(t.balance_cents) || 0) / 100),
+      lastDay: t.last_day || ''
+    }))
+  }
+}
+
+/**
  * 给大模型的紧凑数据包。
  * 关键：不传原始明细，只传聚合结果，Token 少一个数量级且结论更准。
  */
@@ -2251,24 +2375,52 @@ export async function getAiSummary(monthKey) {
 /**
  * 任意区间的紧凑摘要（金额单位统一为「元」）
  *
+ * ★ 2026-12 扩展 ★
+ *   · topExpense / topIncome：支出、收入各自最高的几笔（带日期、分类、账户）
+ *   · tags / tagCount：本次区间的标签收支概况（最多 20 个）
+ *   · tagOverview：全部标签的概况（总数 / 已用 / 归档 / 使用最多的标签）
+ *   · top 仍然保留为「当前收支口径」的 Top N，兼容旧提示词
+ *
  * @param {{startDay?:string,endDay?:string,monthKey?:string}} range
  * @param {string} label 可选，展示文案；缺省时按区间推导（格式同 selectionLabel）
+ * @param {'expense'|'income'} type 当前问题的主口径
  * @returns {Promise<{label:string,expense:number,income:number,balance:number,
  *   categories:Array<{name:string,amount:number}>,accounts:Array<{name:string,amount:number}>,
  *   avgPerDay:number,avgPerTxn:number,txnCount:number,
- *   top:Array<{amount:number,cat:string,note:string}>,budgets:Array<{name:string,percent:number,over:boolean}>}>}
+ *   top:Array<object>,topExpense:Array<object>,topIncome:Array<object>,
+ *   tagCount:number,tags:Array<{name:string,expense:number,income:number,balance:number,count:number}>,
+ *   tagOverview:Object,budgets:Array<{name:string,percent:number,over:boolean}>}>}
  */
 export async function getAiSummaryRange(range, label = '', type = 'expense') {
   const metric = type === 'income' ? 'income' : 'expense'
-  const [overview, cats, accounts, averages, top, budgets] = await Promise.all([
+  const [
+    overview, cats, accounts, averages,
+    topExpense, topIncome, tagExpense, tagIncome, budgets, allTags
+  ] = await Promise.all([
     getOverviewRange(range),
     getCategoryStatsRange(range, metric),
     getAccountStatsRange(range, metric),
     getAveragesRange(range, metric),
-    // 最高的几笔只对支出有意义；问收入时不硬凑一个「最高收入」
-    metric === 'expense' ? getTopExpensesRange(range, 5) : Promise.resolve([]),
-    getBudgetUsageRange(range)
+    getTopExpensesRange(range, 5),
+    // 收入 Top N 也要有：用户会问「这个月收入最高的几笔是什么」
+    getTopIncomeRange(range, 5),
+    getTagStatsRange(range, 'expense'),
+    getTagStatsRange(range, 'income'),
+    getBudgetUsageRange(range),
+    // 全量标签概况（不带区间）；listTags 自己会按最近使用排序
+    listTags(true)
   ])
+
+  const mapTop = (rows) => (Array.isArray(rows) ? rows : []).map((t) => ({
+    amount: Math.round((Number(t.amount_cents) || 0) / 100),
+    cat: t.category_name || '未分类',
+    account: t.account_name || '',
+    note: t.note || '',
+    day: t.occurred_day || ''
+  }))
+  const topExpenseRows = mapTop(topExpense)
+  const topIncomeRows = mapTop(topIncome)
+  const tagOverview = buildTagOverview(tagExpense, tagIncome, 20)
 
   return {
     label: label || rangeLabel(range),
@@ -2280,7 +2432,13 @@ export async function getAiSummaryRange(range, label = '', type = 'expense') {
     avgPerDay: Math.round(averages.avgPerDay / 100),
     avgPerTxn: Math.round(averages.avgPerTxn / 100),
     txnCount: averages.count,
-    top: top.map((t) => ({ amount: Math.round(t.amount_cents / 100), cat: t.category_name, note: t.note })),
+    // 当前口径的 Top N：问收入时默认就是收入最高，问支出时是支出最高
+    top: metric === 'income' ? topIncomeRows : topExpenseRows,
+    topExpense: topExpenseRows,
+    topIncome: topIncomeRows,
+    tagCount: tagOverview.tagCount,
+    tags: tagOverview.tags,
+    tagOverview: buildAllTimeTagOverview(allTags, 20),
     budgets: budgets.map((b) => ({ name: b.name, percent: b.percent, over: b.over }))
   }
 }

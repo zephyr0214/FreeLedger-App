@@ -1753,6 +1753,17 @@ export async function askFinance(history, summary, opt = {}) {
 摘要数据（JSON）：
 ${JSON.stringify(summary)}
 
+字段说明：
+- top：当前口径（metric）下金额最高的几笔；topExpense / topIncome 分别是支出 / 收入最高的几笔。
+  每条含 amount（元）、cat（分类）、account（账户）、note（备注）、day（日期）。
+- tags：本次区间用过的标签收支概况（最多 20 个，按收支总额从高到低），
+  每项含 expense / income / balance（元）和 count（笔数）；tagCount 是区间内有收支金额的标签总数。
+- tagOverview：全部标签的概况（total 总数、used 用过数、archived 已归档数；
+  tags 按使用笔数取前 20，每项含 count / expense / income / balance / lastDay）。
+  如果用户问的是「一共有多少标签 / 哪些标签最常用」，看 tagOverview；
+  问「这个区间某个标签花了多少」，看 tags。
+  如果 tagCount 大于 tags.length，说明只展示了前 20 个，不要编造未列出的标签金额。
+
 回答要求：
 0. 摘要里的 range 是程序按用户问题解析出的**实际区间**（可能是某个月、某一年、
    最近 N 天、某个节日到年底，或任意起止日）。回答涉及时间时必须用这个区间，
