@@ -682,7 +682,7 @@ export default {
  * 图标尺寸
  * ★ 42rpx ≈ 21px ★
  *   96rpx 的胶囊里要同时放图标 + 一行小字：
- *   42 + 2（间距）+ 18 ≈ 62rpx，上下还有余量。
+ *   42 + 6（间距）+ 18 ≈ 66rpx，上下还有余量。
  *   原生素材是 81px 画布，缩到 42rpx 仍然清晰。
  *
  * ★ 硬切，无过渡 ★
@@ -705,8 +705,9 @@ export default {
 }
 
 /* 文字加回来，但缩小到 18rpx（用户要求：高度不变、字小一点） */
+/* 图标与文字的间距从 2rpx 提到 6rpx：留白更舒服，胶囊高度不变 */
 .tab-text {
-  margin-top: 2rpx;
+  margin-top: 6rpx;
   font-size: 18rpx;
   line-height: 1;
   color: var(--app-text-3);
