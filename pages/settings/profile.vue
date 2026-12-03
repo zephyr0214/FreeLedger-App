@@ -11,7 +11,13 @@
       <!-- 头像 -->
       <view class="avatar-section">
         <view class="avatar-wrap" @click="pickAvatar">
-          <image v-if="form.avatar" :src="form.avatar" class="avatar-img" mode="aspectFill" />
+          <image
+            v-if="form.avatar"
+            :key="form.avatar"
+            :src="form.avatar"
+            class="avatar-img"
+            mode="aspectFill"
+          />
           <view v-else class="avatar-empty" :style="{ backgroundColor: primaryColor }">
             <text class="avatar-letter">{{ form.nickname ? form.nickname.slice(0, 1) : '记' }}</text>
           </view>

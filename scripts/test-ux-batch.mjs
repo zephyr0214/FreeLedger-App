@@ -230,6 +230,11 @@ console.log('=== 头像不反色 / 查看全部有阴影 ===')
     true
   )
   check('头像图片禁止系统强制颜色调整', /forced-color-adjust: none/.test(app), true)
+  check(
+    '深色模式头像容器声明 color-scheme: dark（阻止 WebView 自动反色）',
+    /\.wot-theme-dark \.wd-avatar[\s\S]{0,200}?color-scheme: dark/.test(app),
+    true
+  )
 
   const header = read('components/AppHeader.vue')
   check('头部头像固定浅色底，不跟深色主题变暗', /bg-color="#F2F3F5"/.test(header), true)

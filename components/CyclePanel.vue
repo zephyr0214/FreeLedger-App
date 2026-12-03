@@ -93,7 +93,7 @@
               <CategoryGlyph
                 :icon="currentCategory.icon"
                 :name="currentCategory.name"
-                size="50rpx"
+                size="60rpx"
                 :remote-size="60"
               />
             </view>
@@ -125,11 +125,11 @@
             @click="pickCategory(cat)"
           >
             <!--
-              图标配色与交易流水一致：浅色底 + 分类本色图标。
-              （以前这里是「深色实底 + 白图标」，选中时整块分类色，和流水对不上）
+              图标固定使用默认外观：有分类底色、大圆、中号图标。
+              不跟随主题外观里的图标大小 / 背景形状设置。
             -->
             <view class="cat-icon-wrap" :style="catIconStyle(cat, form.category_id === cat.id)">
-              <CategoryGlyph :icon="cat.icon" :name="cat.name" size="50rpx" :remote-size="60" />
+              <CategoryGlyph :icon="cat.icon" :name="cat.name" size="60rpx" :remote-size="60" />
             </view>
             <text
               class="cat-name"
@@ -1376,10 +1376,16 @@ export default {
   gap: 4rpx;
 }
 
+/*
+ * 分类图标外框：固定为默认外观
+ *   84rpx 背景框 + 60rpx 图标（「中」档）
+ *   28rpx 圆角（「大圆」）
+ * 不读取主题外观里的流水图标尺寸 / 形状。
+ */
 .cat-icon-wrap {
-  width: 64rpx;
-  height: 64rpx;
-  border-radius: 50%;
+  width: 84rpx;
+  height: 84rpx;
+  border-radius: 28rpx;
   box-sizing: border-box;
   display: flex;
   align-items: center;

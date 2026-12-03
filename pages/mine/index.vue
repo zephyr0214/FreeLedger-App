@@ -21,7 +21,13 @@
       <!-- 个人信息卡 -->
       <view class="profile-card" @click="goProfile">
         <view class="profile-avatar" :style="{ backgroundColor: primaryColor }">
-          <image v-if="settingStore.avatar" :src="settingStore.avatar" class="avatar-img" mode="aspectFill" />
+          <image
+            v-if="settingStore.avatar"
+            :key="settingStore.avatar"
+            :src="settingStore.avatar"
+            class="avatar-img"
+            mode="aspectFill"
+          />
           <text v-else class="avatar-letter">{{ settingStore.nickname.slice(0, 1) }}</text>
         </view>
         <view class="profile-info">
@@ -487,8 +493,11 @@ export default {
 }
 
 .avatar-img {
+  display: block;
   width: 100%;
   height: 100%;
+  border-radius: 50%;
+  overflow: hidden;
   /* 透明头像在深色模式下也保持浅色底，不跟主题反色 */
   background-color: #f2f3f5;
 }

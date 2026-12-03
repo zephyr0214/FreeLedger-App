@@ -51,7 +51,7 @@
                 @click="onPick(cat)"
               >
                 <view class="more-icon-wrap" :style="iconStyle(cat, selectedId === cat.id)">
-                  <CategoryGlyph :icon="cat.icon" :name="cat.name" size="44rpx" :remote-size="60" />
+                  <CategoryGlyph :icon="cat.icon" :name="cat.name" size="60rpx" :remote-size="60" />
                 </view>
                 <text
                   class="more-name"
@@ -359,14 +359,20 @@ export default {
   padding: 12rpx 0;
 }
 
+/*
+ * 分类选项图标外框：固定为默认外观
+ *   84rpx 背景框 + 60rpx 图标（「中」档）
+ *   28rpx 圆角（「大圆」）
+ * 不跟随主题外观里的流水图标大小 / 背景形状设置。
+ */
 .more-icon-wrap {
-  width: 80rpx;
-  height: 80rpx;
-  border-radius: 50%;
+  width: 84rpx;
+  height: 84rpx;
+  border-radius: 28rpx;
   /*
    * ★ 必须 border-box ★
    *   选中态是一圈 3rpx 主题色 border（见 utils/categoryIcon.js）。
-   *   默认 content-box 会把它加在 80rpx 之外，选中项比别的大一圈。
+   *   默认 content-box 会把它加在 84rpx 之外，选中项比别的大一圈。
    */
   box-sizing: border-box;
   display: flex;

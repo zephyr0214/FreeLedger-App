@@ -286,6 +286,15 @@ console.log('\n=== 三个弹层都用同一个样式函数 ===')
     check(`${rel} 用 categoryPickerIconStyle`, /categoryPickerIconStyle/.test(code), true)
     // 图标外框必须 border-box，否则选中时会被 6rpx 边框撑大
     check(`${rel} 图标外框是 border-box`, /box-sizing:\s*border-box/.test(code), true)
+    // 固定默认外观：中号图标 60rpx + 84rpx 背景框 + 大圆 28rpx，不跟随流水图标设置
+    check(`${rel} 图标固定 60rpx`, /size="60rpx"/.test(code), true)
+    check(`${rel} 背景框固定 84rpx`, /width:\s*84rpx/.test(code), true)
+    check(`${rel} 外框圆角固定 28rpx（大圆）`, /border-radius:\s*28rpx/.test(code), true)
+    check(
+      `${rel} 不读取流水图标尺寸 / 形状设置`,
+      /txnIconSize|txnIconBgRound|txnIconShowBg/.test(code),
+      false
+    )
   }
 }
 

@@ -1078,15 +1078,44 @@ uni-input .uni-input-input {
  *
  * ★ 用户反馈 ★
  *   深色模式里头像被反色，用户要求「头像保持原状」。
- *   头像属于用户内容，不应该参与主题反色 / 自动暗化：
- *   这里显式清掉滤镜，并禁止系统强制颜色调整覆盖图片。
- *   （记录里已上传的图片本身不会随主题重新着色。）
+ *   头像属于用户内容，不应该参与主题反色 / 自动暗化。
+ *   这里先清掉任何可能的 CSS 滤镜、混合模式作为兜底；
+ *   真正生效的是下面头像容器的 color-scheme: dark ——
+ *   它阻止 Android WebView 的强制深色把头像当图片反色。
  */
+.profile-avatar,
+.avatar-wrap,
+.wd-avatar,
 .avatar-img,
 .wd-avatar .wd-img__image {
   filter: none !important;
   -webkit-filter: none !important;
   forced-color-adjust: none;
+}
+
+.wd-avatar .wd-img__image,
+.avatar-img {
+  opacity: 1 !important;
+  mix-blend-mode: normal !important;
+}
+
+/**
+ * ★ 关键修复：头像在深色模式下被 Android WebView 反色 ★
+ *
+ *   现象：同一张头像在个人信息页显示正常，在首页 / 我的页
+ *   却像负片一样（深色头发变白、肤色变暗）。
+ *   原因不是 CSS filter，而是 WebView 的「强制深色 / 自动暗化」
+ *   把头像当成需要反色的图片处理了；computed style 里看不到 filter。
+ *
+ *   color-scheme: dark 明确告诉 WebView：
+ *   这个头像区域已经是深色内容，不要再做自动反色。
+ *   只加在头像容器上，不影响页面其它区域的自动暗化。
+ */
+.wot-theme-dark .wd-avatar,
+.wot-theme-dark .profile-avatar,
+.wot-theme-dark .avatar-wrap,
+.wot-theme-dark .avatar-img {
+  color-scheme: dark;
 }
 
 /* 过渡动画 */

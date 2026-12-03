@@ -5,6 +5,7 @@
       <view class="header-left" @click="$emit('avatar-click')">
         <wd-avatar
           v-if="avatarUrl"
+          :key="avatarUrl"
           :src="avatarUrl"
           size="56rpx"
           shape="round"
