@@ -46,23 +46,6 @@
           <text v-if="isForeign && exchangeRate > 0" class="rate-inline">
             汇率 {{ formatRate(exchangeRate) }}
           </text>
-
-          <!-- 当前选中的分类：贴在金额输入区最右侧 -->
-          <view
-            v-if="form.type !== 'transfer'"
-            class="amount-cat"
-            @click="openMoreCategories"
-          >
-            <CategoryGlyph
-              v-if="currentCategory"
-              :icon="currentCategory.icon"
-              :name="currentCategory.name"
-              size="30rpx"
-              :remote-size="40"
-            />
-            <text class="amount-cat-name">{{ currentCategory ? currentCategory.name : '选择分类' }}</text>
-            <text class="amount-cat-arrow">›</text>
-          </view>
         </view>
 
         <!--
@@ -100,6 +83,30 @@
               :style="{ color: form.amountRaw ? 'var(--app-text)' : 'var(--app-text-3)' }"
             >{{ amountDisplay || '0.00' }}</text>
           </view>
+
+          <!-- 当前分类：与下方分类格子同尺寸，靠右对齐最后一列 -->
+          <view
+            v-if="form.type !== 'transfer'"
+            class="cat-item amount-cat-tile"
+            @click="openMoreCategories"
+          >
+            <view
+              v-if="currentCategory"
+              class="cat-icon-wrap"
+              :style="catIconStyle(currentCategory, true)"
+            >
+              <CategoryGlyph
+                :icon="currentCategory.icon"
+                :name="currentCategory.name"
+                size="42rpx"
+                :remote-size="60"
+              />
+            </view>
+            <view v-else class="cat-icon-wrap cat-more-wrap">
+              <text class="cat-more-dots">＋</text>
+            </view>
+            <text class="cat-name amount-cat-name">{{ currentCategory ? currentCategory.name : '选择分类' }}</text>
+          </view>
         </view>
 
         <!--
@@ -122,8 +129,8 @@
       </view>
 
       <!--
-        分类：固定四行，每行 8 个，共 32 个位置
-        第 32 个位置是「更多」按钮（有超出分类时显示），
+        分类：固定四行，每行 7 个，共 28 个位置
+        第 28 个位置是「更多」按钮（有超出分类时显示），
         点它弹出完整分类面板。
       -->
       <view v-if="form.type !== 'transfer'" class="cat-rows">
@@ -140,7 +147,7 @@
               （以前这里是「深色实底 + 白图标」，选中时整块分类色，和流水对不上）
             -->
             <view class="cat-icon-wrap" :style="catIconStyle(cat, form.category_id === cat.id)">
-              <CategoryGlyph :icon="cat.icon" :name="cat.name" size="42rpx" :remote-size="60" />
+              <CategoryGlyph :icon="cat.icon" :name="cat.name" size="46rpx" :remote-size="60" />
             </view>
             <text
               class="cat-name"
@@ -150,7 +157,7 @@
             >{{ cat.name }}</text>
           </view>
 
-          <!-- 第 32 个位置：更多 -->
+          <!-- 第 28 个位置：更多 -->
           <view
             v-if="ri === categoryRows.length - 1 && moreRowItems.length > 0"
             class="cat-item cat-more"
@@ -163,59 +170,6 @@
           </view>
         </view>
       </view>
-
-      <!--
-        快捷胶囊：账户 / 标签（转账为转入）/ 日期 / 时间 + 两个勾选胶囊。
-        与 AI 速记输入框上方的胶囊同一套视觉；横向一排放不下时可滑动。
-      -->
-      <scroll-view class="quick-chips" scroll-x :show-scrollbar="false">
-        <view class="quick-chips-inner">
-          <view class="quick-chip" @click="openAccountPicker">
-            <text class="quick-chip-label">账户</text>
-            <text class="quick-chip-value">{{ currentAccountName }}</text>
-            <text class="quick-chip-arrow">›</text>
-          </view>
-
-          <view v-if="form.type === 'transfer'" class="quick-chip" @click="openToAccountPicker">
-            <text class="quick-chip-label">转入</text>
-            <text
-              class="quick-chip-value"
-              :class="{ 'is-placeholder': !form.to_account_id }"
-            >{{ toAccountName || '请选择' }}</text>
-            <text class="quick-chip-arrow">›</text>
-          </view>
-          <view v-else class="quick-chip" @click="openTagPicker">
-            <text class="quick-chip-label">标签</text>
-            <text
-              class="quick-chip-value"
-              :class="{ 'is-placeholder': !selectedTags.length }"
-            >{{ selectedTagDisplay || '请选择' }}</text>
-            <text class="quick-chip-arrow">›</text>
-          </view>
-
-          <view class="quick-chip" @click="openCalendar">
-            <text class="quick-chip-label">日期</text>
-            <text class="quick-chip-value">{{ dateChipLabel }}</text>
-            <text class="quick-chip-arrow">›</text>
-          </view>
-
-          <view class="quick-chip" @click="openTimePicker">
-            <text class="quick-chip-label">时间</text>
-            <text class="quick-chip-value">{{ form.occurred_time }}</text>
-            <text class="quick-chip-arrow">›</text>
-          </view>
-
-          <ExcludeFlags
-            v-if="form.type === 'expense' && !isPersonCategory"
-            variant="chips"
-            :exclude-budget="form.excludeBudget"
-            :reimburse-status="form.reimburseStatus"
-            :can-reimburse="true"
-            :reimburse-disabled="reimburseDisabled"
-            @update="onFlagsUpdate"
-          />
-        </view>
-      </scroll-view>
 
       <!-- 表单行：备注 / 人员保持原来的整行输入 -->
       <view class="form-rows">
@@ -261,6 +215,60 @@
           />
         </view>
       </view>
+
+      <!--
+        快捷胶囊：账户 / 标签（转账为转入）/ 日期 / 时间 + 两个勾选胶囊。
+        备注 / 人员在它们上方；胶囊只显示实际值，不再带字段名和箭头。
+      -->
+      <scroll-view class="quick-chips" scroll-x :show-scrollbar="false">
+        <view class="quick-chips-inner">
+          <view class="quick-chip" @click="openAccountPicker">
+            <AccountIcon
+              v-if="currentAccount"
+              :name="currentAccount.icon"
+              :size="18"
+              :color="currentAccount.color || primaryColor"
+            />
+            <text class="quick-chip-value qc-account">{{ currentAccountName }}</text>
+          </view>
+
+          <view v-if="form.type === 'transfer'" class="quick-chip" @click="openToAccountPicker">
+            <text
+              class="quick-chip-value"
+              :class="{ 'is-placeholder': !form.to_account_id }"
+            >{{ toAccountName || '请选择' }}</text>
+          </view>
+          <view v-else class="quick-chip" @click="openTagPicker">
+            <view
+              v-if="selectedTags.length"
+              class="qc-tag-dot"
+              :style="{ backgroundColor: selectedTags[0].color || 'var(--app-text-3)' }"
+            />
+            <text
+              class="quick-chip-value"
+              :class="{ 'is-placeholder': !selectedTags.length }"
+            >{{ selectedTagDisplay || '请选择' }}</text>
+          </view>
+
+          <view class="quick-chip" @click="openCalendar">
+            <text class="quick-chip-value">{{ dateChipLabel }}</text>
+          </view>
+
+          <view class="quick-chip" @click="openTimePicker">
+            <text class="quick-chip-value">{{ form.occurred_time }}</text>
+          </view>
+
+          <ExcludeFlags
+            v-if="form.type === 'expense' && !isPersonCategory"
+            variant="chips"
+            :exclude-budget="form.excludeBudget"
+            :reimburse-status="form.reimburseStatus"
+            :can-reimburse="true"
+            :reimburse-disabled="reimburseDisabled"
+            @update="onFlagsUpdate"
+          />
+        </view>
+      </scroll-view>
 
       <!-- 数字键盘：4x5，支持 + - × ÷ 和括号
            事件名用 submit-amount 而不是 finish：
@@ -414,6 +422,7 @@ import { parseAmountInput, evaluateAmount } from '@/utils/money.js'
 import { SUPPORTED_CURRENCIES, BASE_SYMBOL, getCurrencyMeta, buildOriginalNoteTag, applyNoteTag, stripNoteTag } from '@/utils/currency.js'
 import { fetchLatestRates } from '@/api/exchangeRate.js'
 import CategoryGlyph from '@/components/CategoryGlyph.vue'
+import AccountIcon from '@/components/AccountIcon.vue'
 import { sortCategoriesByUsage, isSelectableCategory, isInternalOnlyCategory } from '@/utils/categorySort.js'
 import { categoryIconFullStyle } from '@/utils/categoryIcon.js'
 import { alertDialog } from '@/utils/dialog.js'
@@ -421,7 +430,7 @@ import { pushLayer } from '@/utils/layerStack.js'
 
 export default {
   name: 'TxnPanel',
-  components: { AccountPickerSheet, OptionPickerSheet, NumberKeyboard, AppDialog, CategoryPickerSheet, LineIcon, ExcludeFlags , TxnTagSheet, CategoryGlyph },
+  components: { AccountPickerSheet, OptionPickerSheet, NumberKeyboard, AppDialog, CategoryPickerSheet, LineIcon, ExcludeFlags , TxnTagSheet, CategoryGlyph, AccountIcon },
   props: {
     modelValue: { type: Boolean, default: false },
     /** 编辑模式传入已有交易 */
@@ -630,20 +639,30 @@ export default {
     })
 
     /**
-     * 分类固定四行，每行 8 个位置（最多 32 个）。
+     * 宫格里排除当前选中分类。
+     *
+     * 选中项已经在金额右侧单独显示；如果还留在宫格第一格，
+     * 同一个分类会出现两次，而且用户明确要求「不再显示在第一个」。
+     */
+    const gridCategoryList = computed(() =>
+      categoryList.value.filter((c) => c.id !== form.category_id)
+    )
+
+    /**
+     * 分类固定四行，每行 7 个位置（最多 28 个）。
      *
      * 规则：
-     *   - 分类 ≤ 31 个：全部直接显示，不需要「更多」
-     *   - 分类 > 31 个：前 31 个直接显示，第 32 个位置是「更多」按钮
+     *   - 分类 ≤ 27 个：全部直接显示，不需要「更多」
+     *   - 分类 > 27 个：前 27 个直接显示，第 28 个位置是「更多」按钮
      */
-    const CAT_SLOTS = 32
-    const PER_ROW = 8
+    const CAT_SLOTS = 28
+    const PER_ROW = 7
     const CAT_ROWS = 4
     /** 「更多」按钮占掉一个位置，实际直接显示的分类上限 */
     const DIRECT_MAX = CAT_SLOTS - 1
 
     const categoryRows = computed(() => {
-      const list = categoryList.value
+      const list = gridCategoryList.value
       const hasMore = list.length > DIRECT_MAX
       const direct = hasMore ? list.slice(0, DIRECT_MAX) : list.slice(0, CAT_SLOTS)
 
@@ -654,9 +673,9 @@ export default {
       return rows
     })
 
-    /** 「更多」面板里要显示的分类（第 12 个位置之后的） */
+    /** 「更多」面板里要显示的分类（第 28 个位置之后的） */
     const moreRowItems = computed(() => {
-      const list = categoryList.value
+      const list = gridCategoryList.value
       return list.length > DIRECT_MAX ? list.slice(DIRECT_MAX) : []
     })
 
@@ -813,8 +832,12 @@ export default {
       loanPeople.value.map((name) => ({ key: name, label: name }))
     )
 
+    const currentAccount = computed(() =>
+      accountStore.list.find((a) => a.id === form.account_id) || null
+    )
+
     const currentAccountName = computed(() => {
-      const acc = accountStore.list.find((a) => a.id === form.account_id)
+      const acc = currentAccount.value
       if (!acc) return '请选择'
       return acc.isCombo ? `${acc.name}（组合）` : acc.name
     })
@@ -1594,7 +1617,7 @@ export default {
       currentCategory, isPersonCategory, isSettleCategory, personPlaceholder, personOptions, onFlagsUpdate,
       reimburseDisabled,
       showPersonPicker, openPersonPicker, onPersonPicked,
-      sourceAccountList, toAccountList, currentAccountName, toAccountName,
+      sourceAccountList, toAccountList, currentAccount, currentAccountName, toAccountName,
       /*
        * ★ tags 必须暴露给模板（bug 修复）★
        *   <TxnTagSheet :tags="tags"> 读的是模板作用域里的 tags。
@@ -1690,6 +1713,8 @@ export default {
   display: flex;
   align-items: baseline;
   flex: 1;
+  min-width: 0;
+  overflow: hidden;
 }
 
 /* 币种选择器（金额左侧） */
@@ -1731,6 +1756,7 @@ export default {
   font-weight: 600;
   font-variant-numeric: tabular-nums;
   line-height: 1.1;
+  white-space: nowrap;
 }
 
 /* 算式输入时：字号略小，用等宽字体对齐运算符 */
@@ -1770,31 +1796,22 @@ export default {
 }
 
 /* 当前分类：金额区最右侧的轻胶囊 */
-.amount-cat {
-  margin-left: auto;
-  display: flex;
-  align-items: center;
-  gap: 8rpx;
-  max-width: 46%;
-  padding: 6rpx 16rpx;
-  border-radius: 999rpx;
-  background-color: var(--app-card-2);
-  border: 1rpx solid var(--app-line);
+/* 当前分类：尺寸与下方分类格子完全一致，右边缘对齐最后一列 */
+.amount-cat-tile {
+  width: 92rpx;
+  flex-shrink: 0;
+  /* 宫格 7 列 × 92 + 6×6 后右侧余 6rpx；
+     让选中分类的右边缘与最后一列严格对齐 */
+  margin-right: 6rpx;
 }
 
 .amount-cat-name {
-  font-size: 22rpx;
+  font-size: 18rpx;
   color: var(--app-text-2);
+  max-width: 100%;
   overflow: hidden;
   white-space: nowrap;
   text-overflow: ellipsis;
-}
-
-.amount-cat-arrow {
-  font-size: 22rpx;
-  line-height: 1;
-  color: var(--app-text-3);
-  flex-shrink: 0;
 }
 
 .rate-inline {
@@ -1813,7 +1830,7 @@ export default {
 }
 
 
-/* 分类：固定四行，每行 8 个位置 */
+/* 分类：固定四行，每行 7 个位置 */
 .cat-rows {
   display: flex;
   flex-direction: column;
@@ -1832,24 +1849,18 @@ export default {
   flex-direction: column;
   align-items: center;
   flex-shrink: 0;
-  width: 78rpx;
+  width: 92rpx;
   gap: 4rpx;
 }
 
 .cat-icon-wrap {
-  width: 56rpx;
-  height: 56rpx;
+  width: 60rpx;
+  height: 60rpx;
   border-radius: 50%;
   display: flex;
   align-items: center;
   justify-content: center;
   transition: background-color 0.2s;
-  /*
-   * ★ 必须 border-box ★
-   *   选中时这一圈描边是 3rpx 的 border（见 utils/categoryIcon.js）。
-   *   默认的 content-box 会把 border 加在 56rpx 之外 ——
-   *   选中项变大，一排分类跟着抖动。
-   */
   box-sizing: border-box;
 }
 
@@ -1863,7 +1874,7 @@ export default {
 }
 
 .cat-name {
-  font-size: 18rpx;
+  font-size: 20rpx;
   text-align: center;
   max-width: 100%;
   overflow: hidden;
@@ -1879,7 +1890,7 @@ export default {
 }
 
 .cat-more-dots {
-  font-size: 28rpx;
+  font-size: 30rpx;
   font-weight: 600;
   color: var(--app-text-3);
   line-height: 1;
@@ -1918,11 +1929,6 @@ export default {
   opacity: 0.7;
 }
 
-.quick-chip-label {
-  font-size: 20rpx;
-  color: var(--app-text-3);
-}
-
 .quick-chip-value {
   font-size: 22rpx;
   color: var(--app-text-2);
@@ -1932,15 +1938,19 @@ export default {
   text-overflow: ellipsis;
 }
 
-.quick-chip-value.is-placeholder {
-  color: var(--app-text-3);
+.qc-account {
+  max-width: 260rpx;
 }
 
-.quick-chip-arrow {
-  font-size: 22rpx;
-  line-height: 1;
-  color: var(--app-text-3);
+.qc-tag-dot {
+  width: 12rpx;
+  height: 12rpx;
+  border-radius: 50%;
   flex-shrink: 0;
+}
+
+.quick-chip-value.is-placeholder {
+  color: var(--app-text-3);
 }
 
 .wot-theme-dark .quick-chip {

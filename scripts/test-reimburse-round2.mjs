@@ -95,13 +95,13 @@ check(
   true
 )
 check(
-  '周期与几号在同一行（form-row-split + 两个 form-cell）',
-  /form-row-split/.test(cycTpl) && (cycTpl.match(/class="form-cell/g) || []).length >= 2,
+  '周期与子规则都在胶囊行',
+  /class="quick-chips"/.test(cycTpl) && /recurrenceLabel/.test(cycTpl),
   true
 )
 check(
   '「周期」和具体规则都在这一行',
-  /cell-label">周期/.test(cycTpl) &&
+  /recurrenceLabel/.test(cycTpl) &&
     /isWeekdayRecurrence/.test(cycTpl) &&
     /form\.recurrence === 'monthly'/.test(cycTpl) &&
     /form\.recurrence === 'yearly'/.test(cycTpl) &&

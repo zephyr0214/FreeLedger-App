@@ -78,6 +78,30 @@
               :style="{ color: form.amountRaw ? 'var(--app-text)' : 'var(--app-text-3)' }"
             >{{ amountDisplay || '0.00' }}</text>
           </view>
+
+          <!-- 当前分类：与宫格同尺寸，右对齐最后一列 -->
+          <view
+            v-if="form.type !== 'transfer'"
+            class="cat-item amount-cat-tile"
+            @click="openMoreCategories"
+          >
+            <view
+              v-if="currentCategory"
+              class="cat-icon-wrap"
+              :style="catIconStyle(currentCategory, true)"
+            >
+              <CategoryGlyph
+                :icon="currentCategory.icon"
+                :name="currentCategory.name"
+                size="46rpx"
+                :remote-size="60"
+              />
+            </view>
+            <view v-else class="cat-icon-wrap cat-more-wrap">
+              <text class="cat-more-dots">＋</text>
+            </view>
+            <text class="cat-name amount-cat-name">{{ currentCategory ? currentCategory.name : '选择分类' }}</text>
+          </view>
         </view>
         <!-- 预览行：算式结果 + 外币折算同一行（与记账面板一致） -->
         <view v-if="isRawInput || (isForeign && convertedPreview)" class="amount-sub-row">
@@ -90,7 +114,7 @@
         </view>
       </view>
 
-      <!-- 分类：固定两行，每行 6 个，第 12 个位置是「更多」 -->
+      <!-- 分类：固定四行，每行 7 个，第 28 个位置是「更多」 -->
       <view v-if="form.type !== 'transfer'" class="cat-rows">
         <view v-for="(row, ri) in categoryRows" :key="ri" class="cat-row">
           <view
@@ -105,7 +129,7 @@
               （以前这里是「深色实底 + 白图标」，选中时整块分类色，和流水对不上）
             -->
             <view class="cat-icon-wrap" :style="catIconStyle(cat, form.category_id === cat.id)">
-              <CategoryGlyph :icon="cat.icon" :name="cat.name" size="48rpx" :remote-size="60" />
+              <CategoryGlyph :icon="cat.icon" :name="cat.name" size="46rpx" :remote-size="60" />
             </view>
             <text
               class="cat-name"
@@ -115,7 +139,7 @@
             >{{ cat.name }}</text>
           </view>
           <view
-            v-if="ri === 1 && moreRowItems.length > 0"
+            v-if="ri === categoryRows.length - 1 && moreRowItems.length > 0"
             class="cat-item cat-more"
             @click="openMoreCategories"
           >
@@ -127,111 +151,8 @@
         </view>
       </view>
 
-      <!-- 表单行 -->
+      <!-- 备注：在胶囊行上方 -->
       <view class="form-rows">
-        <!-- 账户 -->
-        <view class="form-row" @click="openAccountPicker">
-          <text class="row-label">账户</text>
-          <view class="row-value">
-            <text class="row-text">{{ currentAccountName }}</text>
-            <text class="row-arrow">›</text>
-          </view>
-        </view>
-
-        <!-- 转账目标账户 -->
-        <view v-if="form.type === 'transfer'" class="form-row" @click="openToAccountPicker">
-          <text class="row-label">转入</text>
-          <view class="row-value">
-            <text
-              class="row-text"
-              :style="{ color: form.to_account_id ? 'var(--app-text)' : 'var(--app-text-3)' }"
-            >{{ toAccountName || '请选择' }}</text>
-            <text class="row-arrow">›</text>
-          </view>
-        </view>
-
-        <!--
-          周期 + 周几/几号：**同一行左右两格**（用户要求）
-
-          ★ 为什么要合并 ★
-            这两项是同一件事的两半（「每月」+「15 号」），
-            分成两整行既占高度、又看不出它们是一个组合。
-            左右并排后读起来就是「每月 / 15 号」。
-          ★ 每天 / 每周没有右格 ★
-            每天没有「几号」可言；每周的「周几」语义上和「每月 15 号」对等，
-            所以右格按 recurrence 换成「周三」，一行到底。
-        -->
-        <view class="form-row form-row-split">
-          <!--
-            ★ 「每天」时右格不存在 ★
-              这时左格必须占满整行（cell-full），否则会空出右半边，
-              看着像「有一项没加载出来」。
-          -->
-          <view
-            class="form-cell"
-            :class="{ 'cell-full': form.recurrence === 'daily' }"
-            @click="openRecurrencePicker"
-          >
-            <text class="cell-label">周期</text>
-            <view class="cell-value">
-              <text class="cell-text">{{ recurrenceLabel }}</text>
-              <text class="cell-arrow">›</text>
-            </view>
-          </view>
-          <view
-            v-if="isWeekdayRecurrence"
-            class="form-cell cell-right"
-            @click="openWeekdayPicker"
-          >
-            <text class="cell-label">周几</text>
-            <view class="cell-value">
-              <text class="cell-text">{{ weekdayLabel }}</text>
-              <text class="cell-arrow">›</text>
-            </view>
-          </view>
-          <view
-            v-else-if="form.recurrence === 'monthly'"
-            class="form-cell cell-right"
-            @click="openDayPicker"
-          >
-            <text class="cell-label">几号</text>
-            <view class="cell-value">
-              <text class="cell-text">{{ dayOfMonthLabel }}</text>
-              <text class="cell-arrow">›</text>
-            </view>
-          </view>
-          <view
-            v-else-if="form.recurrence === 'yearly'"
-            class="form-cell cell-right"
-          >
-            <text class="cell-label">月份 / 日期</text>
-            <picker
-              class="cell-picker"
-              mode="multiSelector"
-              :range="yearlyRanges"
-              :value="yearlyValue"
-              @change="onYearlyPick"
-            >
-              <view class="cell-value">
-                <text class="cell-text">{{ monthDayLabel }}</text>
-                <text class="cell-arrow">›</text>
-              </view>
-            </picker>
-          </view>
-          <view
-            v-else-if="form.recurrence === 'interval'"
-            class="form-cell cell-right"
-            @click="openIntervalPrompt"
-          >
-            <text class="cell-label">间隔天数</text>
-            <view class="cell-value">
-              <text class="cell-text">{{ intervalDaysLabel }}</text>
-              <text class="cell-arrow">›</text>
-            </view>
-          </view>
-        </view>
-
-        <!-- 备注 -->
         <view class="form-row">
           <text class="row-label">备注</text>
           <input
@@ -243,24 +164,81 @@
             confirm-type="done"
           />
         </view>
+      </view>
 
-        <!--
-          ★ 不计入预算 ｜ 待报销（用户要求：备注下方）★
-            周期是模板，这两个标记会随每笔补记一起写进流水：
-            勾了「待报销」，以后自动补记的那几笔都是待报销状态。
-          ★ 只有支出才显示 ★
-            收入/转账既没有预算额度概念，也不可能「报销」。
-        -->
-        <view v-if="form.type === 'expense'" class="form-row form-row-flags">
+      <!-- 胶囊行：账户 / 转入 / 周期 / 子规则 + 两个标记 -->
+      <scroll-view class="quick-chips" scroll-x :show-scrollbar="false">
+        <view class="quick-chips-inner">
+          <view class="quick-chip" @click="openAccountPicker">
+            <AccountIcon
+              v-if="currentAccount"
+              :name="currentAccount.icon"
+              :size="18"
+              :color="currentAccount.color || primaryColor"
+            />
+            <text class="quick-chip-value qc-account">{{ currentAccountName }}</text>
+          </view>
+
+          <view
+            v-if="form.type === 'transfer'"
+            class="quick-chip"
+            @click="openToAccountPicker"
+          >
+            <text
+              class="quick-chip-value"
+              :class="{ 'is-placeholder': !form.to_account_id }"
+            >{{ toAccountName || '请选择' }}</text>
+          </view>
+
+          <view class="quick-chip" @click="openRecurrencePicker">
+            <text class="quick-chip-value">{{ recurrenceLabel }}</text>
+          </view>
+
+          <view
+            v-if="isWeekdayRecurrence"
+            class="quick-chip"
+            @click="openWeekdayPicker"
+          >
+            <text class="quick-chip-value">{{ weekdayLabel }}</text>
+          </view>
+          <view
+            v-else-if="form.recurrence === 'monthly'"
+            class="quick-chip"
+            @click="openDayPicker"
+          >
+            <text class="quick-chip-value">{{ dayOfMonthLabel }}</text>
+          </view>
+          <picker
+            v-else-if="form.recurrence === 'yearly'"
+            class="qc-picker"
+            mode="multiSelector"
+            :range="yearlyRanges"
+            :value="yearlyValue"
+            @change="onYearlyPick"
+          >
+            <view class="quick-chip">
+              <text class="quick-chip-value">{{ monthDayLabel }}</text>
+            </view>
+          </picker>
+          <view
+            v-else-if="form.recurrence === 'interval'"
+            class="quick-chip"
+            @click="openIntervalPrompt"
+          >
+            <text class="quick-chip-value">{{ intervalDaysLabel }}</text>
+          </view>
+
           <ExcludeFlags
+            v-if="form.type === 'expense'"
+            variant="chips"
             :exclude-budget="form.excludeBudget"
             :reimburse-status="form.reimburseStatus"
-            :can-reimburse="form.type === 'expense'"
+            :can-reimburse="true"
             :reimburse-disabled="reimburseDisabled"
             @update="onFlagsUpdate"
           />
         </view>
-      </view>
+      </scroll-view>
 
       <!-- 数字键盘 -->
       <NumberKeyboard
@@ -357,6 +335,7 @@ import { SUPPORTED_CURRENCIES, BASE_SYMBOL, getCurrencyMeta } from '@/utils/curr
 import { fetchLatestRates } from '@/api/exchangeRate.js'
 import { evaluateAmount } from '@/utils/money.js'
 import CategoryGlyph from '@/components/CategoryGlyph.vue'
+import AccountIcon from '@/components/AccountIcon.vue'
 import { sortCategoriesByUsage, isSelectableCategory } from '@/utils/categorySort.js'
 import { categoryIconFullStyle } from '@/utils/categoryIcon.js'
 import { getCategoryTxnCounts } from '@/api/stats.js'
@@ -378,7 +357,7 @@ const RECURRENCES = [
 
 export default {
   name: 'CyclePanel',
-  components: { AccountPickerSheet, OptionPickerSheet, NumberKeyboard, AppDialog, CategoryPickerSheet, LineIcon, ExcludeFlags, CategoryGlyph },
+  components: { AccountPickerSheet, OptionPickerSheet, NumberKeyboard, AppDialog, CategoryPickerSheet, LineIcon, ExcludeFlags, CategoryGlyph, AccountIcon },
   props: {
     modelValue: { type: Boolean, default: false },
     /** 编辑已有周期时传入 */
@@ -541,19 +520,33 @@ export default {
       return sortCategoriesByUsage(list, usageCounts.value, form.category_id)
     })
 
-    const CAT_SLOTS = 12
-    const PER_ROW = 6
-    const DIRECT_MAX = 11
+    /** 宫格排除选中分类：选中项单独显示在金额右侧 */
+    const gridCategoryList = computed(() =>
+      categoryList.value.filter((c) => c.id !== form.category_id)
+    )
+
+    const currentCategory = computed(() =>
+      categories.value.find((c) => c.id === form.category_id) || null
+    )
+
+    const CAT_SLOTS = 28
+    const PER_ROW = 7
+    const CAT_ROWS = 4
+    const DIRECT_MAX = 27
 
     const categoryRows = computed(() => {
-      const list = categoryList.value
+      const list = gridCategoryList.value
       const hasMore = list.length > DIRECT_MAX
       const direct = hasMore ? list.slice(0, DIRECT_MAX) : list.slice(0, CAT_SLOTS)
-      return [direct.slice(0, PER_ROW), direct.slice(PER_ROW, PER_ROW * 2)]
+      const rows = []
+      for (let i = 0; i < CAT_ROWS; i++) {
+        rows.push(direct.slice(i * PER_ROW, (i + 1) * PER_ROW))
+      }
+      return rows
     })
 
     const moreRowItems = computed(() => {
-      const list = categoryList.value
+      const list = gridCategoryList.value
       return list.length > DIRECT_MAX ? list.slice(DIRECT_MAX) : []
     })
 
@@ -578,8 +571,12 @@ export default {
 
     const amountFilled = computed(() => evaluateAmount(form.amountRaw) > 0)
 
+    const currentAccount = computed(() =>
+      accountStore.list.find((a) => a.id === form.account_id) || null
+    )
+
     const currentAccountName = computed(() => {
-      const acc = accountStore.list.find((a) => a.id === form.account_id)
+      const acc = currentAccount.value
       if (!acc) return '请选择'
       return acc.isCombo ? `${acc.name}（组合）` : acc.name
     })
@@ -1163,12 +1160,13 @@ export default {
     return {
       visible, editing, types, typeName, form, primaryColor,
       categories, categoryRows, moreRowItems, allCategoryItems, usageCounts,
+      currentCategory,
       showMoreCategories, openMoreCategories, pickCategoryFromMore, onCategoryCreated,
       amountDisplay, isRawInput, computedPreview, amountFilled,
       /* 外币记账（与 TxnPanel 同款） */
       currencyNames, currencyIndex, isForeign, exchangeRate, formatRate,
       convertedPreview, onCurrencyChange, iconInk,
-      sourceAccountList, toAccountList, currentAccountName, toAccountName,
+      sourceAccountList, toAccountList, currentAccount, currentAccountName, toAccountName,
       recurrenceOptions, recurrenceLabel, weekdayOptions, weekdayLabel,
       dayOptions, dayOfMonthLabel, onFlagsUpdate, reimburseDisabled,
       isWeekdayRecurrence, yearlyRanges, yearlyValue, monthDayLabel,
@@ -1348,6 +1346,8 @@ export default {
   display: flex;
   align-items: baseline;
   flex: 1;
+  min-width: 0;
+  overflow: hidden;
 }
 
 .amount-value {
@@ -1355,6 +1355,7 @@ export default {
   font-weight: 600;
   font-variant-numeric: tabular-nums;
   line-height: 1.1;
+  white-space: nowrap;
 }
 
 .amount-value.is-raw {
@@ -1371,13 +1372,13 @@ export default {
 .cat-rows {
   display: flex;
   flex-direction: column;
-  gap: 16rpx;
-  padding: 16rpx 32rpx 20rpx;
+  gap: 10rpx;
+  padding: 12rpx 32rpx 14rpx;
 }
 
 .cat-row {
   display: flex;
-  gap: 8rpx;
+  gap: 6rpx;
   flex-shrink: 0;
 }
 
@@ -1386,20 +1387,14 @@ export default {
   flex-direction: column;
   align-items: center;
   flex-shrink: 0;
-  width: 108rpx;
-  gap: 8rpx;
+  width: 92rpx;
+  gap: 4rpx;
 }
 
 .cat-icon-wrap {
-  width: 80rpx;
-  height: 80rpx;
+  width: 60rpx;
+  height: 60rpx;
   border-radius: 50%;
-  /*
-   * ★ 必须 border-box ★
-   *   选中态是一圈 3rpx 主题色 border。
-   *   默认 content-box 会把它加在 80rpx 之外（选中项变 86rpx），
-   *   一排分类会跟着抖。border-box 让描边画在内部，尺寸恒定。
-   */
   box-sizing: border-box;
   display: flex;
   align-items: center;
@@ -1417,8 +1412,12 @@ export default {
 }
 
 .cat-name {
-  font-size: 22rpx;
+  font-size: 20rpx;
   text-align: center;
+  max-width: 100%;
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
   transition: color 0.2s;
 }
 
@@ -1428,7 +1427,7 @@ export default {
 }
 
 .cat-more-dots {
-  font-size: 34rpx;
+  font-size: 30rpx;
   font-weight: 600;
   color: var(--app-text-3);
   line-height: 1;
@@ -1437,7 +1436,6 @@ export default {
 
 .form-rows {
   padding: 0 32rpx;
-  border-top: 1rpx solid var(--app-line);
 }
 
 .form-row {
@@ -1528,9 +1526,78 @@ export default {
  * 和其它行同高、居中；ExcludeFlags 自己 flex:1 + 居中，
  * 竖分割线才会落在面板可视区正中。
  */
-.form-row-flags {
-  justify-content: center;
-  min-height: 84rpx;
+/* 当前分类：与下方宫格同尺寸，右边缘对齐最后一列 */
+.amount-cat-tile {
+  width: 92rpx;
+  flex-shrink: 0;
+  margin-right: 6rpx;
+}
+
+.amount-cat-name {
+  font-size: 20rpx;
+  color: var(--app-text-2);
+  max-width: 100%;
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+}
+
+/* 快捷胶囊：账户 / 转入 / 周期 / 子规则 + 两个勾选胶囊 */
+.quick-chips {
+  width: 100%;
+  flex-shrink: 0;
+  padding: 4rpx 32rpx 14rpx;
+  box-sizing: border-box;
+}
+
+.quick-chips-inner {
+  display: inline-flex;
+  align-items: center;
+  gap: 12rpx;
+  padding: 2rpx 0;
+  white-space: nowrap;
+}
+
+.quick-chip {
+  flex-shrink: 0;
+  display: flex;
+  align-items: center;
+  gap: 8rpx;
+  padding: 10rpx 20rpx;
+  border-radius: 999rpx;
+  background-color: var(--app-card);
+  border: 1rpx solid var(--app-line);
+  box-shadow: 0 2rpx 10rpx rgba(0, 0, 0, 0.10);
+}
+
+.quick-chip:active {
+  opacity: 0.7;
+}
+
+.quick-chip-value {
+  font-size: 22rpx;
+  color: var(--app-text-2);
+  max-width: 240rpx;
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+}
+
+.qc-account {
+  max-width: 260rpx;
+}
+
+.quick-chip-value.is-placeholder {
+  color: var(--app-text-3);
+}
+
+.qc-picker {
+  flex-shrink: 0;
+  display: flex;
+}
+
+.wot-theme-dark .quick-chip {
+  box-shadow: 0 2rpx 12rpx rgba(0, 0, 0, 0.55);
 }
 
 .row-label {
