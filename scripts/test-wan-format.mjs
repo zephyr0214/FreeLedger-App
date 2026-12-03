@@ -509,6 +509,16 @@ console.log('=== 5k. 账户选择弹层 ===')
   check('记账面板源账户用它', panel.includes(':accounts="sourceAccountList"'), true)
   check('记账面板转入账户用它', panel.includes(':accounts="toAccountList"'), true)
   check('记账面板不再用 wd-action-sheet 选账户', panel.includes(':actions="accountActions"'), false)
+  check(
+    '转账时转出账户带「转出账户」字样',
+    /form\.type === 'transfer'[\s\S]{0,80}?class="quick-chip-label">转出账户/.test(panel),
+    true
+  )
+  check(
+    '转账时转入账户带「转入账户」字样',
+    /class="quick-chip-label">转入账户/.test(panel),
+    true
+  )
 
   const reimburse = read('pages/loan/reimburse.vue')
   check('报销弹层用它', reimburse.includes('<AccountPickerSheet'), true)

@@ -207,11 +207,14 @@
 
       <!--
         快捷胶囊：账户 / 标签（转账为转入）/ 日期 / 时间 + 两个勾选胶囊。
-        备注 / 人员在它们上方；胶囊只显示实际值，不再带字段名和箭头。
+        备注 / 人员在它们上方；一般只显示实际值，不再带字段名和箭头。
+        ★ 转账例外 ★ 两个账户胶囊前面分别加「转出账户 / 转入账户」，
+        否则两个账户名并排时用户分不清哪边是转出、哪边是转入。
       -->
       <scroll-view class="quick-chips" scroll-x :show-scrollbar="false">
         <view class="quick-chips-inner">
           <view class="quick-chip" @click="openAccountPicker">
+            <text v-if="form.type === 'transfer'" class="quick-chip-label">转出账户</text>
             <AccountIcon
               v-if="currentAccount"
               :name="currentAccount.icon"
@@ -222,6 +225,7 @@
           </view>
 
           <view v-if="form.type === 'transfer'" class="quick-chip" @click="openToAccountPicker">
+            <text class="quick-chip-label">转入账户</text>
             <text
               class="quick-chip-value"
               :class="{ 'is-placeholder': !form.to_account_id }"
@@ -1999,6 +2003,13 @@ export default {
   overflow: hidden;
   white-space: nowrap;
   text-overflow: ellipsis;
+}
+
+/* 转账时的「转出账户 / 转入账户」前缀：比账户名弱一档，只负责区分方向 */
+.quick-chip-label {
+  font-size: 20rpx;
+  color: var(--app-text-3);
+  flex-shrink: 0;
 }
 
 .qc-account {
