@@ -73,13 +73,13 @@
 <script>
 import { ref, computed, onMounted, getCurrentInstance } from 'vue'
 import {
-  calcBounds, calcCoords, calcZeroY, calcLinePath, calcAreaPath,
+  calcBounds, calcCoords, calcZeroY, calcSmoothPath, calcAreaPath,
   calcMarkers, formatChartDay, buildSvgSource, svgToDataUri,
   findNearestIndex, clientXToChartX
 } from '@/utils/chart.js'
 
 /**
- * 折线图（直线折线 + 触摸提示）
+ * 平滑曲线图（触摸提示）
  *
  * 为什么用 SVG 而不是 canvas：
  *   App 端 canvas 首绘容易白屏，项目里已经踩过（统计页的甜甜圈图
@@ -134,8 +134,8 @@ export default {
     /** 0 值基线的 y（数据跨越 0 时才有） */
     const zeroY = computed(() => calcZeroY(bounds.value, opts))
 
-    /** 折线路径（直线） */
-    const linePath = computed(() => calcLinePath(coords.value))
+    /** 平滑曲线路径（Catmull-Rom 转三次贝塞尔） */
+    const linePath = computed(() => calcSmoothPath(coords.value))
 
     /** 填充区域路径 */
     const areaPath = computed(() =>

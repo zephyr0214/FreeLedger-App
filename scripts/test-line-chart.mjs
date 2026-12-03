@@ -16,6 +16,7 @@ import {
   calcMarkers, formatChartDay, buildSvgSource, svgToDataUri,
   findNearestIndex, calcSmoothPath, clientXToChartX
 } from '../utils/chart.js'
+import { readFileSync } from 'fs'
 
 let pass = 0
 let fail = 0
@@ -93,7 +94,7 @@ console.log('=== 坐标与路径 ===')
 }
 
 {
-  // 平滑曲线函数还留着（用户要求直线，但保留以便切回）
+  // 资产趋势组件已切回平滑曲线
   const c = calcCoords([
     { day: '2026-10-20', total: 0 },
     { day: '2026-10-21', total: 1000 },
@@ -101,6 +102,39 @@ console.log('=== 坐标与路径 ===')
   ], OPTS)
   const smooth = calcSmoothPath(c)
   check('平滑路径含贝塞尔 C', smooth.includes(' C '), true)
+  const chartComp = readFileSync(new URL('../components/SmoothLineChart.vue', import.meta.url), 'utf-8')
+  check('组件使用 calcSmoothPath', chartComp.includes('calcSmoothPath'), true)
+  check('组件不再使用 calcLinePath', chartComp.includes('calcLinePath'), false)
+}
+
+{
+  /*
+   * 0 → 高值过冲回归：
+   * [0, 0, 1000, 0] 的第一段是平的 0，旧 Catmull-Rom 会把控制点
+   * 推到 0 基线下方（y 更大），曲线看起来先凹到负数再冲上去。
+   * 单调三次插值必须保证每段控制点都落在两端点的 y 区间内。
+   */
+  const c = calcCoords([
+    { day: '2026-10-20', total: 0 },
+    { day: '2026-10-21', total: 0 },
+    { day: '2026-10-22', total: 1000 },
+    { day: '2026-10-23', total: 0 }
+  ], OPTS)
+  const d = calcSmoothPath(c)
+  const segs = [...d.matchAll(/C ([\d.-]+) ([\d.-]+), ([\d.-]+) ([\d.-]+), ([\d.-]+) ([\d.-]+)/g)]
+  check('平滑路径分段数', segs.length, c.length - 1)
+  let noOvershoot = true
+  segs.forEach((s, i) => {
+    const y0 = c[i].y
+    const y1 = c[i + 1].y
+    const lo = Math.min(y0, y1)
+    const hi = Math.max(y0, y1)
+    const c1y = Number(s[2])
+    const c2y = Number(s[4])
+    if (c1y < lo - 1e-6 || c1y > hi + 1e-6) noOvershoot = false
+    if (c2y < lo - 1e-6 || c2y > hi + 1e-6) noOvershoot = false
+  })
+  check('0→高值不会向基线下方过冲', noOvershoot, true)
 }
 
 {

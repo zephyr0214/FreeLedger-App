@@ -255,16 +255,20 @@ console.log('=== 多天序列：每天都要是当天总资产 ===')
 console.log('=== 页面文案与数据源 ===')
 
 {
-  // 页面标题必须是「总资产趋势图」，且用的是 getAssetChangePoints
+  // 页面标题是「趋势图」，曲线用平滑路径，数据仍来自 getAssetChangePoints
   const { readFileSync } = await import('fs')
   const { join, dirname, resolve } = await import('path')
   const { fileURLToPath } = await import('url')
   const ROOT = resolve(dirname(fileURLToPath(import.meta.url)), '..')
   const page = readFileSync(join(ROOT, 'pages', 'account', 'index.vue'), 'utf-8')
+  const chart = readFileSync(join(ROOT, 'components', 'SmoothLineChart.vue'), 'utf-8')
 
-  check('趋势标题是「总资产趋势图」', page.includes('>总资产趋势图<'), true)
+  check('趋势标题是「趋势图」', page.includes('>趋势图<'), true)
+  check('不再叫「总资产趋势图」', page.includes('总资产趋势图'), false)
   check('不再叫「资产趋势」', />资产趋势</.test(page), false)
   check('用的是 getAssetChangePoints', /getAssetChangePoints/.test(page), true)
+  check('趋势曲线用平滑路径', chart.includes('calcSmoothPath'), true)
+  check('不再用直线路径', chart.includes('calcLinePath'), false)
 }
 
 console.log(`\n=== 结果: ${pass} 通过 / ${fail} 失败 ===`)

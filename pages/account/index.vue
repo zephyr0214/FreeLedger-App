@@ -98,7 +98,7 @@
         <!-- 总资产趋势：每次总资产变化打一个点 -->
         <view class="asset-trend">
           <view class="trend-head">
-            <text class="trend-title">总资产趋势图</text>
+            <text class="trend-title">趋势图</text>
             <view class="trend-tabs">
               <text
                 v-for="r in ranges"
@@ -738,7 +738,7 @@ export default {
  *
  * ★ 所以这里只做一件事：不出血，跟上方共用卡片的内边距 ★
  *   宽度就是卡片的 622rpx，左边缘和「总资产」金额、
- *   「总资产趋势图」标题完全对齐。
+ *   「趋势图」标题完全对齐。
  *
  * ★ 为什么包一层 view 而不是给组件加 class ★
  *   SmoothLineChart 的根节点在子组件内部，

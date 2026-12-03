@@ -96,10 +96,18 @@ export function calcLinePath(coords = []) {
 }
 
 /**
- * 平滑曲线路径（Catmull-Rom 转三次贝塞尔）
+ * 平滑曲线路径（单调三次 Hermite，Fritsch–Carlson）
  *
- * 保留着不用：之前版本用过，用户反馈要直线。
- * 要是以后想切回平滑曲线，直接换 calcLinePath 的实现即可。
+ * ★ 为什么不用普通 Catmull-Rom ★
+ *   Catmull-Rom 的控制点由前后两点直接外推，遇到「0 → 高值」这种
+ *   相邻段斜率变化很大的数据会过冲：曲线先向下凹到 0 以下再上去。
+ *   资产趋势的 0 是真实基线，凹到 0 以下看起来像「资产变成了负数」。
+ *
+ *   Fritsch–Carlson 会对每个切线下手：
+ *     · 相邻斜率异号（局部最高/最低）→ 切线归 0
+ *     · 切线过陡（α²+β² > 9）→ 按比例缩回
+ *   这样每一段都保持单调，三次贝塞尔的控制点不会越过两端点，
+ *   曲线只会「圆润」，不会凭空多出一段低于 0 的波动。
  *
  * @param {Array<{x:number,y:number}>} coords
  * @returns {string} SVG path 的 d 属性
@@ -110,19 +118,55 @@ export function calcSmoothPath(coords = []) {
     return `M ${coords[0].x} ${coords[0].y} L ${coords[1].x} ${coords[1].y}`
   }
 
-  let d = `M ${coords[0].x} ${coords[0].y}`
+  const n = coords.length
+  const h = []
+  const delta = []
+  for (let i = 0; i < n - 1; i++) {
+    const dx = (coords[i + 1].x - coords[i].x) || 1
+    h.push(dx)
+    delta.push((coords[i + 1].y - coords[i].y) / dx)
+  }
 
-  for (let i = 0; i < coords.length - 1; i++) {
-    const p0 = coords[i - 1] || coords[i]
+  // 初始切线：内部点取相邻斜率平均；端点直接沿用相邻斜率
+  const m = new Array(n)
+  m[0] = delta[0]
+  m[n - 1] = delta[n - 2]
+  for (let i = 1; i < n - 1; i++) {
+    if (delta[i - 1] * delta[i] <= 0) {
+      // 局部峰/谷：切线归 0，避免曲线冲过极值
+      m[i] = 0
+    } else {
+      m[i] = (delta[i - 1] + delta[i]) / 2
+    }
+  }
+
+  // Fritsch–Carlson 限制器：保证每段单调、不过冲
+  for (let i = 0; i < n - 1; i++) {
+    if (delta[i] === 0) {
+      m[i] = 0
+      m[i + 1] = 0
+      continue
+    }
+    let a = m[i] / delta[i]
+    let b = m[i + 1] / delta[i]
+    if (a < 0) { m[i] = 0; a = 0 }
+    if (b < 0) { m[i + 1] = 0; b = 0 }
+    const s = a * a + b * b
+    if (s > 9) {
+      const t = 3 / Math.sqrt(s)
+      m[i] = t * a * delta[i]
+      m[i + 1] = t * b * delta[i]
+    }
+  }
+
+  let d = `M ${coords[0].x} ${coords[0].y}`
+  for (let i = 0; i < n - 1; i++) {
     const p1 = coords[i]
     const p2 = coords[i + 1]
-    const p3 = coords[i + 2] || coords[i + 1]
-
-    const c1x = p1.x + (p2.x - p0.x) / 6
-    const c1y = p1.y + (p2.y - p0.y) / 6
-    const c2x = p2.x - (p3.x - p1.x) / 6
-    const c2y = p2.y - (p3.y - p1.y) / 6
-
+    const c1x = p1.x + h[i] / 3
+    const c1y = p1.y + (m[i] * h[i]) / 3
+    const c2x = p2.x - h[i] / 3
+    const c2y = p2.y - (m[i + 1] * h[i]) / 3
     d += ` C ${c1x} ${c1y}, ${c2x} ${c2y}, ${p2.x} ${p2.y}`
   }
   return d
