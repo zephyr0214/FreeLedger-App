@@ -689,7 +689,7 @@ export default {
  * 图标尺寸
  * ★ 42rpx ≈ 21px ★
  *   96rpx 的胶囊里要同时放图标 + 一行小字：
- *   42 + 20（间距）+ 18 = 80rpx，上下还有 8rpx 余量。
+ *   42 + 10（间距）+ 18 = 70rpx，上下还有 13rpx 余量。
  *   原生素材是 81px 画布，缩到 42rpx 仍然清晰。
  *
  * ★ 硬切，无过渡 ★
@@ -714,7 +714,7 @@ export default {
 /* 图标与文字的间距：用空 view 占位，保证所有 WebView 都生效 */
 .tab-icon-gap {
   width: 1rpx;
-  height: 20rpx;
+  height: 10rpx;
   flex-shrink: 0;
   pointer-events: none;
 }
