@@ -263,7 +263,7 @@ export default {
     const sliderStyle = computed(() => {
       const dark = settingStore.isDark
       return {
-        left: `calc(10rpx + ${currentIndex.value} * ((560rpx - 20rpx) / 4))`,
+        left: `calc(10rpx + ${currentIndex.value} * ((500rpx - 20rpx) / 4))`,
         /*
          * ★ 选中滑块：浅色/暗色都用主题色浅底 ★
          *   暗色原先写的是 rgba(255,255,255,0.14) ——
@@ -577,13 +577,14 @@ export default {
  *   42 图标 + 2 间距 + 18 文字 ≈ 62rpx，96rpx 仍能从容放下，
  *   整体高度维持上一版降低后的尺寸。
  *
- * ★ 宽度 560rpx（不撑满，但也不抠）★
- *   4 格各 136rpx，图标居中不挤；
- *   屏幕两侧仍留出背景，保持悬浮感。
+ * ★ 宽度 500rpx（不顶到两边）★
+ *   4 格各 120rpx，图标与文字仍然宽松；
+ *   加上右侧 96rpx 的 + 按钮后，整组仍水平居中，
+ *   左右各留出约 67rpx 页面背景，悬浮感更明显。
  */
 .tabbar {
   position: relative;
-  width: 560rpx;
+  width: 500rpx;
   flex-shrink: 0;
   display: flex;
   align-items: center;
@@ -655,7 +656,7 @@ export default {
   top: 50%;
   left: 10rpx;
   /* 单格宽 = (pill 宽 - 左右 padding) / 4 */
-  width: calc((560rpx - 20rpx) / 4);
+  width: calc((500rpx - 20rpx) / 4);
   /* 高度几乎铺满整格，只留 6rpx 呼吸 */
   height: 84rpx;
   margin-top: -42rpx;

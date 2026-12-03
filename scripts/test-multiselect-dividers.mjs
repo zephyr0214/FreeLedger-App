@@ -203,7 +203,11 @@ console.log('=== 流水余额快照（v26）===')
    *   开库时必须做一次列自检，缺列就重跑 v26 回填。
    */
   check('有开库列自检', /async function ensureTxnBalanceColumns/.test(db), true)
-  check('迁移结束后调用自检', /await ensureTxnBalanceColumns\(\)\s*\n\}/.test(db), true)
+  check(
+    '迁移结束后调用自检',
+    /await ensureTxnBalanceColumns\(\)[\s\S]{0,80}?await ensureCycleColumns\(\)\s*\n\}/.test(db),
+    true
+  )
   check('自检缺列时重跑 v26', /await migrateTxnBalanceAfter\(\)/.test(db), true)
 
   const txn = read('api/transaction.js')

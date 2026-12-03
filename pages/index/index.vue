@@ -5,7 +5,7 @@
       <AppHeader />
       <view class="guide-area">
         <EmptyState
-          emoji="👋"
+          emoji="🌟"
           title="欢迎使用自由记"
           desc="先添加一个账户，才能开始记账"
           action-text="添加账户"

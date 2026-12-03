@@ -2673,6 +2673,60 @@ async function ensureTxnBalanceColumns() {
   }
 }
 
+/**
+ * 确保 cycle 表的增量列都在（v17 / v22 / v25 的补列）。
+ *
+ * ★ 为什么版本号已经是最新还要检查 ★
+ *   v17 给 cycle 加了外币两列，v22 加了报销 / 预算两列，
+ *   v25 加了每年 / 间隔天两列。HBuilderX 测试基座里如果
+ *   某次迁移失败、版本号却已经被旧逻辑推进到最新，
+ *   打包版（或新装库）正常，但测试基座会报：
+ *     table cycle has no column named original_currency
+ *   这时不能再依赖 user_version，只能按列名补齐。
+ *
+ * ★ 只在版本已经到最新时补 ★
+ *   与 ensureTxnBalanceColumns 同一原则：还有迁移没跑完时
+ *   不能跳过失败的那条直接改后续结构。
+ */
+const CYCLE_REQUIRED_COLUMNS = [
+  ['last_caught_up_day', 'TEXT'],
+  ['original_currency', 'TEXT'],
+  ['original_amount_cents', 'INTEGER'],
+  ['exclude_from_budget', 'INTEGER NOT NULL DEFAULT 0'],
+  ['reimburse_status', 'INTEGER NOT NULL DEFAULT 0'],
+  ['month_of_year', 'INTEGER'],
+  ['interval_days', 'INTEGER']
+]
+
+async function ensureCycleColumns() {
+  try {
+    let rows = await call('selectSql', {
+      name: DB_NAME,
+      sql: 'PRAGMA table_info(cycle)'
+    })
+    // 极端情况下 cycle 表本身也缺失：先按 v7 建表，再补后续列
+    if (!Array.isArray(rows) || rows.length === 0) {
+      await migrateCycles()
+      rows = await call('selectSql', {
+        name: DB_NAME,
+        sql: 'PRAGMA table_info(cycle)'
+      })
+    }
+    const cols = new Set((Array.isArray(rows) ? rows : []).map((r) => r.name))
+    for (const [name, def] of CYCLE_REQUIRED_COLUMNS) {
+      if (cols.has(name)) continue
+      await call('executeSql', {
+        name: DB_NAME,
+        sql: `ALTER TABLE cycle ADD COLUMN ${name} ${def}`
+      })
+      console.log(`[db] cycle.${name} 缺失，已补齐`)
+    }
+  } catch (e) {
+    // 补列失败不能挡住开库；创建周期时会再报一次明确错误
+    console.warn('[db] cycle 列自检失败:', e && e.message)
+  }
+}
+
 async function migrate() {
   const current = await readUserVersion()
   if (current < SCHEMA_VERSION) {
@@ -2712,6 +2766,7 @@ async function migrate() {
   }
 
   await ensureTxnBalanceColumns()
+  await ensureCycleColumns()
 }
 
 /**

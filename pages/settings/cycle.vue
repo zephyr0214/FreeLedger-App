@@ -11,7 +11,7 @@
     <scroll-view class="page-scroll" scroll-y>
       <view v-if="totalCount === 0" class="empty-wrap">
         <EmptyState
-          emoji="🔁"
+          emoji="📅"
           title="还没有周期"
           desc="添加周期后可以按规则重复记账"
           action-text="新建周期"

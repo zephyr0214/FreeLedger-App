@@ -352,6 +352,15 @@ check(
   /DETAIL_PAGE_CODES = \['1F3F7', '1F4E4', '1F4E5', '1F9FE'\]/.test(cacheApi),
   true
 )
+check(
+  '空态图标也纳入缓存',
+  /EMPTY_STATE_CODES = \[[\s\S]{0,500}?'1F31F'[\s\S]{0,500}?'1F4C5'/.test(cacheApi) &&
+    /\.\.\.EMPTY_STATE_CODES/.test(cacheApi),
+  true
+)
+const emptyState = readFileSync(join(ROOT, 'components', 'EmptyState.vue'), 'utf-8')
+check('空态用 CategoryGlyph（跟随图标样式设置）', /<CategoryGlyph/.test(emptyState), true)
+check('空态 emoji 转成码点', /function emojiToCode/.test(emptyState) && /categoryIconCode\(/.test(emptyState), true)
 check('分类保存后同步新图标缓存', /syncCategoryIconCache\(form\.icon/.test(catEditor), true)
 check('分类删除后清理旧缓存', /refreshCategoryIconCache\(\)/.test(catPage), true)
 check('缓存覆盖全部五种样式', /EMOJI_STYLES\.map\(\(s\) => cacheIcon/.test(cacheUtil), true)

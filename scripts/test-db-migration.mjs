@@ -180,5 +180,69 @@ console.log(`\n=== migrate() 失败路径 ===`)
   )
 }
 
+console.log(`\n=== v26 测试基座：cycle 缺列自检 ===`)
+{
+  /*
+   * 模拟 HBuilderX 测试基座：user_version 已经是 26，
+   * 但 cycle 表是旧结构（缺 v17/v22/v25 的列）。
+   * 开库自检必须按列名补齐，否则新增周期会报
+   * 「table cycle has no column named original_currency」。
+   */
+  const execs = []
+  const fake = {
+    sqlite: {
+      openDatabase: ({ success }) => { success && success() },
+      closeDatabase: ({ success }) => { success && success() },
+      selectSql: ({ sql, success }) => {
+        if (sql.indexOf('PRAGMA user_version') !== -1) {
+          success && success([{ user_version: 26 }])
+          return
+        }
+        if (sql.indexOf('PRAGMA table_info(txn)') !== -1) {
+          success && success([{ name: 'balance_after_cents' }, { name: 'to_balance_after_cents' }])
+          return
+        }
+        if (sql.indexOf('PRAGMA table_info(cycle)') !== -1) {
+          success && success([
+            { name: 'id' }, { name: 'type' }, { name: 'amount_cents' },
+            { name: 'account_id' }, { name: 'to_account_id' }, { name: 'category_id' },
+            { name: 'note' }, { name: 'recurrence' }, { name: 'weekday' },
+            { name: 'day_of_month' }, { name: 'created_at' }, { name: 'updated_at' },
+            { name: 'deleted_at' }, { name: 'last_caught_up_day' }
+          ])
+          return
+        }
+        success && success([])
+      },
+      executeSql: ({ sql, success }) => { execs.push(sql); success && success() },
+      transaction: ({ operation, success }) => { success && success() }
+    }
+  }
+  const db = await loadRealDb(fake)
+  await db.openDb().catch(() => {})
+
+  check(
+    '补齐 cycle.original_currency',
+    execs.some((sql) => /ALTER TABLE cycle ADD COLUMN original_currency TEXT/.test(sql)),
+    true
+  )
+  check(
+    '补齐 cycle.original_amount_cents',
+    execs.some((sql) => /ALTER TABLE cycle ADD COLUMN original_amount_cents INTEGER/.test(sql)),
+    true
+  )
+  check(
+    '补齐 cycle.month_of_year / interval_days',
+    execs.some((sql) => /ADD COLUMN month_of_year/.test(sql)) &&
+      execs.some((sql) => /ADD COLUMN interval_days/.test(sql)),
+    true
+  )
+  check(
+    '已存在的 last_caught_up_day 不重复补',
+    execs.some((sql) => /ADD COLUMN last_caught_up_day/.test(sql)),
+    false
+  )
+}
+
 console.log(`\n=== 结果: ${pass} 通过 / ${fail} 失败 ===`)
 if (fail > 0) process.exit(1)

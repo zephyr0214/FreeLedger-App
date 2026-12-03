@@ -263,6 +263,12 @@ console.log('=== 更新日志折叠 / 深色 tab 图标色差 ===')
     /\.wot-theme-dark \.tab-icon[\s\S]{0,160}?color-scheme: dark/.test(tabbar),
     true
   )
+  check('底栏 pill 收窄到 500rpx', /\.tabbar \{[^}]*width: 500rpx/.test(tabbar), true)
+  check(
+    '滑块位置与宽度同步按 500rpx 计算',
+    (tabbar.match(/\(\(500rpx - 20rpx\) \/ 4\)/g) || []).length >= 2,
+    true
+  )
 }
 
 console.log(`\n=== 结果: ${pass} 通过 / ${fail} 失败 ===`)
