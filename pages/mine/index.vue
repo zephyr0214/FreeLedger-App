@@ -1,5 +1,13 @@
 <template>
   <view class="app-page" :class="settingStore.wotClass" :style="pageStyle">
+    <!-- 与首页一致的顶部环境光 -->
+    <view
+      class="page-ambient"
+      :style="{
+        background: 'radial-gradient(85% 60% at 14% 0%, ' + primaryColor + '26 0%, transparent 68%), radial-gradient(60% 45% at 92% 4%, ' + primaryColor + '14 0%, transparent 70%)'
+      }"
+    />
+
     <AppHeader @avatar-click="goProfile">
       <!--
         右上角：更新日志
@@ -69,7 +77,10 @@
             借入 / 借出 / 周期 / 报销
       -->
       <view class="menu-group">
-        <text class="menu-title">记账功能</text>
+        <view class="menu-title-wrap">
+          <view class="section-accent" :style="{ backgroundColor: primaryColor }" />
+          <text class="menu-title">记账功能</text>
+        </view>
         <view class="feature-grid">
           <view
             v-for="item in featureItems"
@@ -90,7 +101,10 @@
 
       <!-- 记账设置 / 系统设置：沿用列表样式 -->
       <view v-for="group in menuGroups" :key="group.title" class="menu-group">
-        <text class="menu-title">{{ group.title }}</text>
+        <view class="menu-title-wrap">
+          <view class="section-accent" :style="{ backgroundColor: primaryColor }" />
+          <text class="menu-title">{{ group.title }}</text>
+        </view>
         <view class="menu-list">
           <view
             v-for="item in group.items"
@@ -412,6 +426,25 @@ export default {
 <style scoped>
 .page-scroll {
   padding: 0 32rpx;
+  position: relative;
+  z-index: 1;
+}
+
+/* 顶部环境光：与首页共用同一组参数 */
+.page-ambient {
+  position: absolute;
+  top: 0;
+  left: 0;
+  right: 0;
+  height: 420rpx;
+  pointer-events: none;
+  z-index: 0;
+}
+
+:deep(.app-header) {
+  background-color: transparent;
+  position: relative;
+  z-index: 1;
 }
 
 /* 个人信息卡 */
@@ -422,22 +455,44 @@ export default {
  *   用户原话「我的页面最上方的头像名称个签组件也添加渐变主题色，暗色删除」。
  *   底色用和首页概览卡完全相同的那条 gradient（--app-hero-from → --app-card），
  *   不另写一条：同一个设计语言写两次，迟早会一边改了另一边没改。
- *   ★ 暗色下不显示渐变 ★
- *     不需要这里写媒体查询：--app-hero-from 在暗色下等于 --app-card，
- *     gradient 两端同色就是「没有渐变」。
+ *   ★ 暗色下单独用石墨渐变 ★
+ *     下面 .wot-theme-dark 覆盖里用 --app-card-2 → --app-card → --app-bg，
+ *     和首页概览卡、账户总资产卡是同一套材质。
  */
 .profile-card {
+  position: relative;
+  overflow: hidden;
   display: flex;
   align-items: center;
   gap: 24rpx;
-  background: linear-gradient(135deg, var(--app-hero-from), var(--app-card));
-  border-radius: 20rpx;
-  padding: 32rpx 28rpx;
-  margin-top: 8rpx;
-  box-shadow: var(--app-shadow);
+  background:
+    radial-gradient(95% 70% at 100% 0%, var(--app-primary-light) 0%, transparent 58%),
+    linear-gradient(145deg, var(--app-hero-from) 0%, var(--app-card) 58%, var(--app-card) 100%);
+  border: 1rpx solid var(--app-line);
+  border-radius: 32rpx;
+  padding: 30rpx 28rpx;
+  margin-top: 10rpx;
+  box-shadow:
+    0 26rpx 64rpx -38rpx rgba(15, 23, 42, 0.38),
+    0 2rpx 8rpx rgba(15, 23, 42, 0.04),
+    inset 0 1rpx 0 var(--app-line);
+}
+
+.profile-card::before {
+  content: '';
+  position: absolute;
+  width: 280rpx;
+  height: 280rpx;
+  top: -160rpx;
+  right: -90rpx;
+  border-radius: 50%;
+  background: radial-gradient(circle, var(--app-primary-light) 0%, transparent 70%);
+  pointer-events: none;
 }
 
 .profile-avatar {
+  position: relative;
+  z-index: 1;
   width: 104rpx;
   height: 104rpx;
   border-radius: 50%;
@@ -446,6 +501,9 @@ export default {
   justify-content: center;
   overflow: hidden;
   flex-shrink: 0;
+  box-shadow:
+    0 0 0 4rpx var(--app-card),
+    0 0 0 9rpx var(--app-primary-light);
 }
 
 .avatar-img {
@@ -460,6 +518,8 @@ export default {
 }
 
 .profile-info {
+  position: relative;
+  z-index: 1;
   flex: 1;
   display: flex;
   flex-direction: column;
@@ -479,21 +539,47 @@ export default {
 }
 
 .profile-arrow {
-  font-size: 36rpx;
-  color: var(--app-text-3);
+  position: relative;
+  z-index: 1;
+  width: 48rpx;
+  height: 48rpx;
+  border-radius: 50%;
+  background-color: var(--app-card);
+  border: 1rpx solid var(--app-line);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  font-size: 30rpx;
+  line-height: 1;
+  color: var(--app-text-2);
 }
 
 /* 菜单 */
 .menu-group {
-  margin-top: 32rpx;
+  margin-top: 36rpx;
+}
+
+.menu-title-wrap {
+  display: flex;
+  align-items: center;
+  gap: 12rpx;
+  padding-left: 4rpx;
+  margin-bottom: 14rpx;
+}
+
+.section-accent {
+  width: 6rpx;
+  height: 26rpx;
+  border-radius: 999rpx;
+  flex-shrink: 0;
+  box-shadow: 0 0 12rpx var(--app-primary-light);
 }
 
 .menu-title {
-  font-size: 24rpx;
-  color: var(--app-text-3);
-  padding-left: 8rpx;
-  display: block;
-  margin-bottom: 12rpx;
+  font-size: 25rpx;
+  font-weight: 600;
+  color: var(--app-text-2);
+  letter-spacing: 0.3rpx;
 }
 
 /*
@@ -511,8 +597,12 @@ export default {
   grid-template-columns: repeat(4, 1fr);
   gap: 1rpx;
   background-color: var(--app-line);
-  border-radius: 20rpx;
+  border: 1rpx solid var(--app-line);
+  border-radius: 24rpx;
   overflow: hidden;
+  box-shadow:
+    0 18rpx 44rpx -36rpx rgba(15, 23, 42, 0.35),
+    inset 0 1rpx 0 var(--app-line);
 }
 
 .feature-tile {
@@ -549,8 +639,12 @@ export default {
 
 .menu-list {
   background-color: var(--app-card);
-  border-radius: 20rpx;
+  border: 1rpx solid var(--app-line);
+  border-radius: 24rpx;
   overflow: hidden;
+  box-shadow:
+    0 18rpx 44rpx -36rpx rgba(15, 23, 42, 0.35),
+    inset 0 1rpx 0 var(--app-line);
 }
 
 .menu-item {
@@ -558,7 +652,7 @@ export default {
   align-items: center;
   gap: 20rpx;
   padding: 28rpx;
-  border-bottom: 1rpx solid var(--app-line);
+  border-bottom: 1rpx solid var(--app-divider);
 }
 
 .menu-item:last-child {
@@ -597,13 +691,70 @@ export default {
 }
 
 .version-tip {
-  text-align: center;
-  margin-top: 48rpx;
+  display: flex;
+  justify-content: center;
+  margin-top: 52rpx;
 }
 
 .version-text {
-  font-size: 22rpx;
+  padding: 8rpx 18rpx;
+  border-radius: 999rpx;
+  border: 1rpx solid var(--app-line);
+  background-color: var(--app-card);
+  font-size: 21rpx;
   color: var(--app-text-3);
+}
+
+/* ================= 深色模式：与首页同一套「石墨卡片」 ================= */
+.wot-theme-dark .profile-card {
+  background:
+    radial-gradient(95% 70% at 100% 0%, var(--app-primary-light) 0%, transparent 58%),
+    linear-gradient(145deg, var(--app-card-2) 0%, var(--app-card) 58%, var(--app-bg) 100%);
+  border-color: rgba(255, 255, 255, 0.08);
+  box-shadow:
+    0 30rpx 70rpx -40rpx rgba(0, 0, 0, 0.9),
+    0 2rpx 8rpx rgba(0, 0, 0, 0.35),
+    inset 0 1rpx 0 rgba(255, 255, 255, 0.07);
+}
+
+.wot-theme-dark .profile-avatar {
+  box-shadow:
+    0 0 0 4rpx var(--app-card),
+    0 0 0 9rpx rgba(255, 255, 255, 0.08);
+}
+
+.wot-theme-dark .profile-arrow {
+  background-color: rgba(255, 255, 255, 0.06);
+  border-color: rgba(255, 255, 255, 0.08);
+}
+
+.wot-theme-dark .feature-grid {
+  background-color: rgba(255, 255, 255, 0.07);
+  border-color: rgba(255, 255, 255, 0.07);
+  box-shadow:
+    0 18rpx 44rpx -36rpx rgba(0, 0, 0, 0.85),
+    inset 0 1rpx 0 rgba(255, 255, 255, 0.05);
+}
+
+.wot-theme-dark .feature-tile {
+  background-color: var(--app-card);
+}
+
+.wot-theme-dark .feature-tile:active {
+  background-color: var(--app-card-2);
+}
+
+.wot-theme-dark .menu-list {
+  background-color: var(--app-card);
+  border-color: rgba(255, 255, 255, 0.07);
+  box-shadow:
+    0 18rpx 44rpx -36rpx rgba(0, 0, 0, 0.85),
+    inset 0 1rpx 0 rgba(255, 255, 255, 0.05);
+}
+
+.wot-theme-dark .version-text {
+  background-color: rgba(255, 255, 255, 0.045);
+  border-color: rgba(255, 255, 255, 0.06);
 }
 
 </style>

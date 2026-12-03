@@ -2181,7 +2181,7 @@ export default {
 .wot-theme-dark .overview-card {
   background:
     radial-gradient(95% 70% at 100% 0%, var(--app-primary-light) 0%, transparent 58%),
-    linear-gradient(145deg, #202024 0%, #17171a 58%, #121214 100%);
+    linear-gradient(145deg, var(--app-card-2) 0%, var(--app-card) 58%, var(--app-bg) 100%);
   border-color: rgba(255, 255, 255, 0.08);
   box-shadow:
     0 30rpx 70rpx -40rpx rgba(0, 0, 0, 0.9),
@@ -2200,7 +2200,7 @@ export default {
 }
 
 .wot-theme-dark .day-card {
-  background-color: #17171a;
+  background-color: var(--app-card);
   border-color: rgba(255, 255, 255, 0.07);
   box-shadow:
     0 18rpx 44rpx -36rpx rgba(0, 0, 0, 0.85),
@@ -2209,11 +2209,11 @@ export default {
 
 /* 右滑容器自带底色；深色下必须跟 day-card 同色，否则每行会浮出一块浅灰 */
 .wot-theme-dark .txn-swipe {
-  background-color: #17171a;
+  background-color: var(--app-card);
 }
 
 .wot-theme-dark .calendar-shell :deep(.cal-card) {
-  background-color: #17171a;
+  background-color: var(--app-card);
   border-color: rgba(255, 255, 255, 0.07);
   box-shadow:
     0 18rpx 44rpx -34rpx rgba(0, 0, 0, 0.8),
@@ -2226,7 +2226,7 @@ export default {
 }
 
 .wot-theme-dark .section-empty {
-  background-color: #17171a;
+  background-color: var(--app-card);
   border-color: rgba(255, 255, 255, 0.07);
 }
 

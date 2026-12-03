@@ -1,5 +1,13 @@
 <template>
   <view class="app-page" :class="settingStore.wotClass" :style="pageStyle">
+    <!-- 与首页一致的顶部环境光 -->
+    <view
+      class="page-ambient"
+      :style="{
+        background: 'radial-gradient(85% 60% at 14% 0%, ' + primaryColor + '26 0%, transparent 68%), radial-gradient(60% 45% at 92% 4%, ' + primaryColor + '14 0%, transparent 70%)'
+      }"
+    />
+
     <AppHeader @avatar-click="goProfile">
       <template #right>
         <!-- 更多筛选：复用全部交易页的筛选面板，条件作用于所有交易类统计 -->
@@ -2495,6 +2503,25 @@ export default {
 <style scoped>
 .page-scroll {
   padding: 0 32rpx;
+  position: relative;
+  z-index: 1;
+}
+
+/* 顶部环境光：与首页共用同一组参数 */
+.page-ambient {
+  position: absolute;
+  top: 0;
+  left: 0;
+  right: 0;
+  height: 420rpx;
+  pointer-events: none;
+  z-index: 0;
+}
+
+:deep(.app-header) {
+  background-color: transparent;
+  position: relative;
+  z-index: 1;
 }
 
 /*
@@ -2802,48 +2829,78 @@ export default {
  * components/DateFilterBar.vue —— 两页共用一份，改一处两页都变。
  */
 
-/* 收支摘要 */
+/* 收支摘要：统计页的主视觉，和首页概览卡同一套材质 */
 .ov-summary {
+  position: relative;
+  overflow: hidden;
   display: flex;
   align-items: center;
-  background-color: var(--app-card);
-  border-radius: 20rpx;
-  padding: 28rpx 0;
-  margin-bottom: 24rpx;
+  background:
+    radial-gradient(95% 70% at 100% 0%, var(--app-primary-light) 0%, transparent 58%),
+    linear-gradient(145deg, var(--app-hero-from) 0%, var(--app-card) 58%, var(--app-card) 100%);
+  border: 1rpx solid var(--app-line);
+  border-radius: 32rpx;
+  padding: 30rpx 0;
+  margin-top: 6rpx;
+  margin-bottom: 26rpx;
+  box-shadow:
+    0 26rpx 64rpx -38rpx rgba(15, 23, 42, 0.38),
+    0 2rpx 8rpx rgba(15, 23, 42, 0.04),
+    inset 0 1rpx 0 var(--app-line);
+}
+
+.ov-summary::before {
+  content: '';
+  position: absolute;
+  width: 280rpx;
+  height: 280rpx;
+  top: -160rpx;
+  right: -80rpx;
+  border-radius: 50%;
+  background: radial-gradient(circle, var(--app-primary-light) 0%, transparent 70%);
+  pointer-events: none;
 }
 
 .ov-item {
+  position: relative;
+  z-index: 1;
   flex: 1;
   display: flex;
   flex-direction: column;
   align-items: center;
-  gap: 8rpx;
+  gap: 9rpx;
 }
 
 .ov-label {
   font-size: 22rpx;
-  color: var(--app-text-3);
+  font-weight: 500;
+  color: var(--app-text-2);
+  letter-spacing: 1rpx;
 }
 
 .ov-line {
   width: 1rpx;
-  height: 48rpx;
-  background-color: var(--app-line);
+  height: 46rpx;
+  background: linear-gradient(180deg, transparent, var(--app-line) 30%, var(--app-line) 70%, transparent);
 }
 
 /* 卡片 */
 .card {
   background-color: var(--app-card);
-  border-radius: 20rpx;
+  border: 1rpx solid var(--app-line);
+  border-radius: 24rpx;
   padding: 28rpx;
   margin-bottom: 24rpx;
+  box-shadow:
+    0 18rpx 44rpx -36rpx rgba(15, 23, 42, 0.35),
+    inset 0 1rpx 0 var(--app-line);
 }
 
 .card-head {
   display: flex;
   align-items: center;
   justify-content: space-between;
-  margin-bottom: 20rpx;
+  margin-bottom: 22rpx;
 }
 
 /* 标题右侧：层级切换 + 支出/收入切换并排 */
@@ -2855,9 +2912,13 @@ export default {
 }
 
 .card-title {
-  font-size: 28rpx;
-  font-weight: 600;
+  font-size: 30rpx;
+  font-weight: 700;
   color: var(--app-text);
+  line-height: 1.2;
+  letter-spacing: 0.2rpx;
+  border-left: 6rpx solid var(--app-primary);
+  padding-left: 14rpx;
 }
 
 .card-sub {
@@ -3382,6 +3443,53 @@ export default {
   border-radius: 50%;
   padding: 0 8rpx;
   margin-left: 4rpx;
+}
+
+/* ================= 统一子组件卡片材质 =================
+ *
+ * 同比 / 环比面板是独立组件，它自己的 .card 样式不受父级 scoped 规则影响；
+ * 这里用 :deep 把同一套「描边 + 大圆角 + 柔和投影」套进去，
+ * 保证统计页里所有面板看起来是同一张卡。
+ */
+.page-scroll :deep(.card) {
+  background-color: var(--app-card);
+  border: 1rpx solid var(--app-line);
+  border-radius: 24rpx;
+  box-shadow:
+    0 18rpx 44rpx -36rpx rgba(15, 23, 42, 0.35),
+    inset 0 1rpx 0 var(--app-line);
+}
+
+/* 子组件标题同样加主题色竖条，和本页卡片标题对齐 */
+.page-scroll :deep(.card-title),
+.page-scroll :deep(.heat-title) {
+  font-size: 30rpx;
+  font-weight: 700;
+  color: var(--app-text);
+  line-height: 1.2;
+  letter-spacing: 0.2rpx;
+  border-left: 6rpx solid var(--app-primary);
+  padding-left: 14rpx;
+}
+
+/* ================= 深色模式：与首页同一套「石墨卡片」 ================= */
+.wot-theme-dark .ov-summary {
+  background:
+    radial-gradient(95% 70% at 100% 0%, var(--app-primary-light) 0%, transparent 58%),
+    linear-gradient(145deg, var(--app-card-2) 0%, var(--app-card) 58%, var(--app-bg) 100%);
+  border-color: rgba(255, 255, 255, 0.08);
+  box-shadow:
+    0 30rpx 70rpx -40rpx rgba(0, 0, 0, 0.9),
+    0 2rpx 8rpx rgba(0, 0, 0, 0.35),
+    inset 0 1rpx 0 rgba(255, 255, 255, 0.07);
+}
+
+.wot-theme-dark .page-scroll :deep(.card) {
+  background-color: var(--app-card);
+  border-color: rgba(255, 255, 255, 0.07);
+  box-shadow:
+    0 18rpx 44rpx -36rpx rgba(0, 0, 0, 0.85),
+    inset 0 1rpx 0 rgba(255, 255, 255, 0.05);
 }
 
 </style>

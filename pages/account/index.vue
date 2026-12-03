@@ -1,5 +1,13 @@
 <template>
   <view class="app-page" :class="settingStore.wotClass" :style="pageStyle">
+    <!-- 与首页一致的顶部环境光 -->
+    <view
+      class="page-ambient"
+      :style="{
+        background: 'radial-gradient(85% 60% at 14% 0%, ' + primaryColor + '26 0%, transparent 68%), radial-gradient(60% 45% at 92% 4%, ' + primaryColor + '14 0%, transparent 70%)'
+      }"
+    />
+
     <AppHeader @avatar-click="goProfile">
       <template #right>
         <HeaderAction @action-click="goAddAccount">添加账户</HeaderAction>
@@ -135,7 +143,10 @@
 
       <view v-for="group in accountStore.grouped" :key="group.key" class="group">
         <view class="group-head">
-          <text class="group-title">{{ group.name }}</text>
+          <view class="group-title-wrap">
+            <view class="section-accent" :style="{ backgroundColor: primaryColor }" />
+            <text class="group-title">{{ group.name }}</text>
+          </view>
           <text class="group-sum">
             {{ formatGroupSum(group) }}
           </text>
@@ -574,14 +585,38 @@ export default {
 <style scoped>
 .page-scroll {
   padding: 0 32rpx;
+  position: relative;
+  z-index: 1;
+}
+
+/* 顶部环境光：与首页共用同一组参数 */
+.page-ambient {
+  position: absolute;
+  top: 0;
+  left: 0;
+  right: 0;
+  height: 420rpx;
+  pointer-events: none;
+  z-index: 0;
+}
+
+:deep(.app-header) {
+  background-color: transparent;
+  position: relative;
+  z-index: 1;
 }
 
 /* 「+ 添加账户」按钮已抽成 components/HeaderAction.vue，四页共用同一套样式 */
 
 /* 总资产卡（总资产金额 + 趋势折线，同一个面板） */
 .asset-card {
-  background: linear-gradient(135deg, var(--app-hero-from), var(--app-card));
-  border-radius: 24rpx;
+  position: relative;
+  overflow: hidden;
+  background:
+    radial-gradient(95% 70% at 100% 0%, var(--app-primary-light) 0%, transparent 58%),
+    linear-gradient(145deg, var(--app-hero-from) 0%, var(--app-card) 58%, var(--app-card) 100%);
+  border: 1rpx solid var(--app-line);
+  border-radius: 32rpx;
   /*
    * ★ 上下内边距收紧 ★
    *   原来是 36rpx 32rpx 28rpx，整块面板偏高。
@@ -589,8 +624,29 @@ export default {
    *   总资产数字本身有行高，不需要再多垫。
    */
   padding: 28rpx 32rpx 20rpx;
-  margin-top: 8rpx;
-  box-shadow: var(--app-shadow);
+  margin-top: 10rpx;
+  box-shadow:
+    0 26rpx 64rpx -38rpx rgba(15, 23, 42, 0.38),
+    0 2rpx 8rpx rgba(15, 23, 42, 0.04),
+    inset 0 1rpx 0 var(--app-line);
+}
+
+.asset-card::before {
+  content: '';
+  position: absolute;
+  width: 300rpx;
+  height: 300rpx;
+  top: -160rpx;
+  right: -90rpx;
+  border-radius: 50%;
+  background: radial-gradient(circle, var(--app-primary-light) 0%, transparent 70%);
+  pointer-events: none;
+}
+
+.asset-overview,
+.asset-trend {
+  position: relative;
+  z-index: 1;
 }
 
 /* --------------------------------------------------------- 资产概览 */
@@ -663,11 +719,22 @@ export default {
   background-color: var(--app-line);
 }
 
-/* 趋势区：与总资产同面板，用一条细分割线隔开 */
+/* 趋势区：与总资产同面板，用一条渐隐细线隔开 */
 .asset-trend {
+  position: relative;
   margin-top: 20rpx;
-  padding-top: 18rpx;
-  border-top: 1rpx solid var(--app-line);
+  padding-top: 20rpx;
+}
+
+.asset-trend::before {
+  content: '';
+  position: absolute;
+  top: 0;
+  left: 4%;
+  right: 4%;
+  height: 1px;
+  background: linear-gradient(90deg, transparent, var(--app-line) 22%, var(--app-line) 78%, transparent);
+  pointer-events: none;
 }
 
 .trend-head {
@@ -720,45 +787,69 @@ export default {
 }
 
 .trend-tab {
-  font-size: 22rpx;
+  font-size: 21rpx;
   color: var(--app-text-3);
-  padding: 6rpx 16rpx;
-  border-radius: 16rpx;
+  padding: 7rpx 16rpx;
+  border-radius: 999rpx;
+  border: 1rpx solid transparent;
 }
 
 .trend-tab.active {
   background-color: var(--app-primary-light);
+  border-color: var(--app-primary-light);
   color: var(--app-primary);
+  font-weight: 500;
 }
 
 /* 分组 */
 .group {
-  margin-top: 32rpx;
+  margin-top: 36rpx;
 }
 
 .group-head {
   display: flex;
   align-items: center;
   justify-content: space-between;
-  margin-bottom: 12rpx;
+  margin-bottom: 14rpx;
   padding: 0 4rpx;
 }
 
+.group-title-wrap {
+  display: flex;
+  align-items: center;
+  gap: 12rpx;
+  min-width: 0;
+}
+
+.section-accent {
+  width: 6rpx;
+  height: 26rpx;
+  border-radius: 999rpx;
+  flex-shrink: 0;
+  box-shadow: 0 0 12rpx var(--app-primary-light);
+}
+
 .group-title {
-  font-size: 26rpx;
-  color: var(--app-text-2);
-  font-weight: 500;
+  font-size: 28rpx;
+  color: var(--app-text);
+  font-weight: 700;
+  letter-spacing: 0.3rpx;
 }
 
 .group-sum {
-  font-size: 24rpx;
+  font-size: 22rpx;
   color: var(--app-text-3);
+  flex-shrink: 0;
 }
 
 .acc-list {
   background-color: var(--app-card);
-  border-radius: 20rpx;
+  border: 1rpx solid var(--app-line);
+  border-radius: 24rpx;
   overflow: hidden;
+  box-shadow:
+    0 18rpx 44rpx -36rpx rgba(15, 23, 42, 0.35),
+    inset 0 1rpx 0 var(--app-line);
 }
 
 /*
@@ -778,6 +869,10 @@ export default {
   border-bottom: 1rpx solid var(--app-line);
 }
 
+.acc-item:active {
+  background-color: var(--app-card-2);
+}
+
 .acc-item:last-child {
   border-bottom: none;
 }
@@ -785,7 +880,7 @@ export default {
 .acc-icon {
   width: 76rpx;
   height: 76rpx;
-  border-radius: 20rpx;
+  border-radius: 22rpx;
   display: flex;
   align-items: center;
   justify-content: center;
@@ -864,7 +959,42 @@ export default {
 .empty-wrap {
   margin-top: 60rpx;
   background-color: var(--app-card);
-  border-radius: 20rpx;
+  border: 1rpx solid var(--app-line);
+  border-radius: 24rpx;
+  box-shadow: var(--app-shadow);
+}
+
+/* ================= 深色模式：与首页同一套「石墨卡片」 ================= */
+.wot-theme-dark .asset-card {
+  background:
+    radial-gradient(95% 70% at 100% 0%, var(--app-primary-light) 0%, transparent 58%),
+    linear-gradient(145deg, var(--app-card-2) 0%, var(--app-card) 58%, var(--app-bg) 100%);
+  border-color: rgba(255, 255, 255, 0.08);
+  box-shadow:
+    0 30rpx 70rpx -40rpx rgba(0, 0, 0, 0.9),
+    0 2rpx 8rpx rgba(0, 0, 0, 0.35),
+    inset 0 1rpx 0 rgba(255, 255, 255, 0.07);
+}
+
+.wot-theme-dark .acc-list {
+  background-color: var(--app-card);
+  border-color: rgba(255, 255, 255, 0.07);
+  box-shadow:
+    0 18rpx 44rpx -36rpx rgba(0, 0, 0, 0.85),
+    inset 0 1rpx 0 rgba(255, 255, 255, 0.05);
+}
+
+.wot-theme-dark .acc-item {
+  background-color: var(--app-card);
+}
+
+.wot-theme-dark .acc-item:active {
+  background-color: var(--app-card-2);
+}
+
+.wot-theme-dark .empty-wrap {
+  background-color: var(--app-card);
+  border-color: rgba(255, 255, 255, 0.07);
 }
 
 </style>
