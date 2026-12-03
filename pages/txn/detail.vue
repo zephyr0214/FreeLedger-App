@@ -40,6 +40,19 @@
         <text class="head-type">{{ typeLabel }}</text>
       </view>
 
+      <!-- 不计入预算 / 待报销：放在价签和详细条目之间，居中胶囊 -->
+      <view v-if="txn.type === 'expense'" class="flags-chips">
+        <ExcludeFlags
+          variant="chips"
+          :exclude-budget="excludeFromBudget"
+          :reimburse-status="reimburseStatus"
+          :can-reimburse="true"
+          :done-locked="reimburseStatus === 2"
+          :reimburse-disabled="reimburseDisabled"
+          @update="onFlagsUpdate"
+        />
+      </view>
+
       <!-- 详情行 -->
       <view class="detail-card">
         <view class="row">
@@ -98,34 +111,6 @@
         <view v-if="txn.note" class="row note-row">
           <text class="row-label">备注</text>
           <text class="row-note">{{ txn.note }}</text>
-        </view>
-      </view>
-
-      <!--
-        不计入预算 ｜ 待报销（只有支出才有意义）
-
-        ★ 本轮用户第 1 条要求 ★
-          不要再显示「报销与预算」这种标题，也不要那行说明小字；
-          直接一条竖分割线，左边「不计入预算」、右边「待报销」，视觉居中。
-          所以下面只剩【一行】，头部/说明已整体删掉。
-        ★ 本轮用户第 3 条要求 ★
-          勾「待报销」→「不计入预算」自动勾上且不可点；
-          取消「待报销」→ 「不计入预算」一起取消并恢复可点。
-          联动规则只写在 ExcludeFlags 组件里（三处调用点共用）。
-        ★ 已报销（status=2）★
-          「待报销」显示成「已报销」并锁死 ——
-          待报销 → 已报销只能去「报销管理」页完成。
-      -->
-      <view v-if="txn.type === 'expense'" class="detail-card">
-        <view class="row flags-row">
-          <ExcludeFlags
-            :exclude-budget="excludeFromBudget"
-            :reimburse-status="reimburseStatus"
-            :can-reimburse="txn.type === 'expense'"
-            :done-locked="reimburseStatus === 2"
-            :reimburse-disabled="reimburseDisabled"
-            @update="onFlagsUpdate"
-          />
         </view>
       </view>
 
@@ -519,16 +504,11 @@ export default {
   word-break: break-word;
 }
 
-/*
- * 「不计入预算 ｜ 待报销」那一行
- *
- * ★ 本轮用户第 1 条 ★
- *   删掉标题和说明小字后，这一行就是「一条竖分割线居中两栏」。
- *   用 .row 复用卡片里其它行的高度/背景/上下边框，
- *   内部横向居中交给 ExcludeFlags 自己（它 flex:1 + justify-content:center）。
- */
-.flags-row {
+/* 价签与详细条目之间的胶囊标记 */
+.flags-chips {
+  display: flex;
   justify-content: center;
+  margin: -20rpx 0 24rpx;
 }
 
 .row-label {

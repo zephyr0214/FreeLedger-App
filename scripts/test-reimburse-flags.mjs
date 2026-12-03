@@ -74,8 +74,8 @@ console.log('=== 1. 详情页：去掉「报销与预算」标题与说明小字
 check('详情页模板不再有「报销与预算」', /报销与预算/.test(templateOf(DETAIL)), false)
 check('详情页不再有 flagsHint 小字', /flagsHint/.test(DETAIL), false)
 check('详情页不再有 row-hint 样式', /\.row-hint\s*\{/.test(DETAIL), false)
-check('详情页用一行 flags-row 承载双栏', /class="row flags-row"/.test(DETAIL), true)
-check('详情页那一行居中', /\.flags-row\s*\{[\s\S]{0,200}?justify-content:\s*center/.test(DETAIL), true)
+check('详情页用居中胶囊承载两项', /class="flags-chips"/.test(DETAIL) && /variant="chips"/.test(DETAIL), true)
+check('详情页胶囊区居中', /\.flags-chips\s*\{[\s\S]{0,200}?justify-content:\s*center/.test(DETAIL), true)
 
 console.log('=== 1b. ExcludeFlags：竖分割线 + 居中 ===')
 
@@ -99,11 +99,13 @@ check(
   true
 )
 check('文案是「待报销」', /待报销/.test(FLAGS), true)
+check('支持胶囊变体', /variant === 'chips'/.test(FLAGS), true)
 
 console.log('=== 1c. 记账面板同样形态 ===')
 
 check('面板模板不再有「报销与预算」', /报销与预算/.test(templateOf(PANEL)), false)
-check('面板那一行居中', /\.form-row-flags\s*\{[\s\S]{0,120}?justify-content:\s*center/.test(PANEL), true)
+check('面板用胶囊形态', /variant="chips"/.test(PANEL), true)
+check('面板胶囊在快捷胶囊行内', /class="quick-chips"/.test(PANEL), true)
 check('面板不再有 flags-wrap 包裹层', /flags-wrap/.test(PANEL), false)
 
 /* ======================================= 2. 胶囊：描边 + 点击不收起 */

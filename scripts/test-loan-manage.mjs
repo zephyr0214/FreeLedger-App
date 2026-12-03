@@ -339,7 +339,11 @@ check(
   /exclude_from_stats:\s*isSettleCategory\.value[\s\S]{0,20}?\?\s*false[\s\S]{0,60}?isPersonCategory\.value[\s\S]{0,20}?\?\s*true/.test(PANEL),
   true
 )
-check('账户与标签同一行（form-row-split）', /form-row-split/.test(PANEL), true)
+check(
+  '账户与标签同处一条胶囊行',
+  /class="quick-chips"/.test(PANEL) && /openAccountPicker/.test(PANEL) && /openTagPicker/.test(PANEL),
+  true
+)
 check('人员行有「选择」入口', /class="person-pick"/.test(PANEL), true)
 
 /* =============================================== 7. 人员显示成 tag */

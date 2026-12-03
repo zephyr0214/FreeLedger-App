@@ -46,6 +46,23 @@
           <text v-if="isForeign && exchangeRate > 0" class="rate-inline">
             汇率 {{ formatRate(exchangeRate) }}
           </text>
+
+          <!-- 当前选中的分类：贴在金额输入区最右侧 -->
+          <view
+            v-if="form.type !== 'transfer'"
+            class="amount-cat"
+            @click="openMoreCategories"
+          >
+            <CategoryGlyph
+              v-if="currentCategory"
+              :icon="currentCategory.icon"
+              :name="currentCategory.name"
+              size="30rpx"
+              :remote-size="40"
+            />
+            <text class="amount-cat-name">{{ currentCategory ? currentCategory.name : '选择分类' }}</text>
+            <text class="amount-cat-arrow">›</text>
+          </view>
         </view>
 
         <!--
@@ -105,8 +122,8 @@
       </view>
 
       <!--
-        分类：固定两行，每行 6 个，共 12 个位置
-        第 12 个位置是「更多」按钮（有超出分类时显示），
+        分类：固定四行，每行 8 个，共 32 个位置
+        第 32 个位置是「更多」按钮（有超出分类时显示），
         点它弹出完整分类面板。
       -->
       <view v-if="form.type !== 'transfer'" class="cat-rows">
@@ -123,7 +140,7 @@
               （以前这里是「深色实底 + 白图标」，选中时整块分类色，和流水对不上）
             -->
             <view class="cat-icon-wrap" :style="catIconStyle(cat, form.category_id === cat.id)">
-              <CategoryGlyph :icon="cat.icon" :name="cat.name" size="48rpx" :remote-size="60" />
+              <CategoryGlyph :icon="cat.icon" :name="cat.name" size="42rpx" :remote-size="60" />
             </view>
             <text
               class="cat-name"
@@ -133,9 +150,9 @@
             >{{ cat.name }}</text>
           </view>
 
-          <!-- 第 12 个位置：更多 -->
+          <!-- 第 32 个位置：更多 -->
           <view
-            v-if="ri === 1 && moreRowItems.length > 0"
+            v-if="ri === categoryRows.length - 1 && moreRowItems.length > 0"
             class="cat-item cat-more"
             @click="openMoreCategories"
           >
@@ -147,81 +164,61 @@
         </view>
       </view>
 
-      <!-- 表单行 -->
+      <!--
+        快捷胶囊：账户 / 标签（转账为转入）/ 日期 / 时间 + 两个勾选胶囊。
+        与 AI 速记输入框上方的胶囊同一套视觉；横向一排放不下时可滑动。
+      -->
+      <scroll-view class="quick-chips" scroll-x :show-scrollbar="false">
+        <view class="quick-chips-inner">
+          <view class="quick-chip" @click="openAccountPicker">
+            <text class="quick-chip-label">账户</text>
+            <text class="quick-chip-value">{{ currentAccountName }}</text>
+            <text class="quick-chip-arrow">›</text>
+          </view>
+
+          <view v-if="form.type === 'transfer'" class="quick-chip" @click="openToAccountPicker">
+            <text class="quick-chip-label">转入</text>
+            <text
+              class="quick-chip-value"
+              :class="{ 'is-placeholder': !form.to_account_id }"
+            >{{ toAccountName || '请选择' }}</text>
+            <text class="quick-chip-arrow">›</text>
+          </view>
+          <view v-else class="quick-chip" @click="openTagPicker">
+            <text class="quick-chip-label">标签</text>
+            <text
+              class="quick-chip-value"
+              :class="{ 'is-placeholder': !selectedTags.length }"
+            >{{ selectedTagDisplay || '请选择' }}</text>
+            <text class="quick-chip-arrow">›</text>
+          </view>
+
+          <view class="quick-chip" @click="openCalendar">
+            <text class="quick-chip-label">日期</text>
+            <text class="quick-chip-value">{{ dateChipLabel }}</text>
+            <text class="quick-chip-arrow">›</text>
+          </view>
+
+          <view class="quick-chip" @click="openTimePicker">
+            <text class="quick-chip-label">时间</text>
+            <text class="quick-chip-value">{{ form.occurred_time }}</text>
+            <text class="quick-chip-arrow">›</text>
+          </view>
+
+          <ExcludeFlags
+            v-if="form.type === 'expense' && !isPersonCategory"
+            variant="chips"
+            :exclude-budget="form.excludeBudget"
+            :reimburse-status="form.reimburseStatus"
+            :can-reimburse="true"
+            :reimburse-disabled="reimburseDisabled"
+            @update="onFlagsUpdate"
+          />
+        </view>
+      </scroll-view>
+
+      <!-- 表单行：备注 / 人员保持原来的整行输入 -->
       <view class="form-rows">
-        <!--
-          ★ 账户 + 标签同一行、各占一半（用户要求）★
-            以前是两整行，一行只有一个短词（「现金」「日常」），
-            面板下方留白很多却把数字键盘挤到屏幕外。
-            合并成一行后省下 96rpx 高度，两种选择互不干扰。
-
-          ★ 转账时这一行只显示账户 ★
-            转账没有分类/标签语义，右边那一格让给「转入」，
-            否则「转入」还得再占一整行，又多出 96rpx。
-        -->
-        <view class="form-row form-row-split">
-          <view class="form-cell" @click="openAccountPicker">
-            <text class="cell-label">账户</text>
-            <view class="cell-value">
-              <text class="cell-text">{{ currentAccountName }}</text>
-              <text class="cell-arrow">›</text>
-            </view>
-          </view>
-
-          <!-- 转账目标账户：占右半边 -->
-          <view v-if="form.type === 'transfer'" class="form-cell cell-right" @click="openToAccountPicker">
-            <text class="cell-label">转入</text>
-            <view class="cell-value">
-              <text
-                class="cell-text"
-                :style="{ color: form.to_account_id ? 'var(--app-text)' : 'var(--app-text-3)' }"
-              >{{ toAccountName || '请选择' }}</text>
-              <text class="cell-arrow">›</text>
-            </view>
-          </view>
-
-          <!-- 标签：占右半边 -->
-          <view v-else class="form-cell cell-right" @click="openTagPicker">
-            <text class="cell-label">标签</text>
-            <view class="cell-value">
-              <text
-                class="cell-text"
-                :style="{ color: selectedTags.length ? 'var(--app-text)' : 'var(--app-text-3)' }"
-              >{{ selectedTagDisplay || '请选择' }}</text>
-              <text class="cell-arrow">›</text>
-            </view>
-          </view>
-        </view>
-
-        <!-- 日期 + 时间 -->
-        <view class="form-row">
-          <text class="row-label">日期</text>
-          <view class="row-value row-value-right">
-            <view
-              v-for="d in quickDays"
-              :key="d.key"
-              class="day-chip"
-              :class="{ active: isSameDay(form.occurred_day, d.day) }"
-              @click="pickDay(d.day)"
-            >
-              <text
-                class="day-chip-text"
-                :style="{ color: isSameDay(form.occurred_day, d.day) ? primaryColor : 'var(--app-text-2)' }"
-              >{{ d.label }}</text>
-            </view>
-            <view class="day-chip" @click="openCalendar">
-              <text class="day-chip-text" style="color: var(--app-text-2)">
-                {{ isQuickDay ? '选择' : shortDate }}
-              </text>
-            </view>
-            <!-- 时间：点开选时/分 -->
-            <view class="day-chip time-chip" @click="openTimePicker">
-              <text class="day-chip-text time-chip-text">
-                {{ form.occurred_time }}
-              </text>
-            </view>
-          </view>
-        </view>
 
         <!--
           ★ 借入借出四类：备注 = 人员，且必填 ★
@@ -261,25 +258,6 @@
             placeholder-class="note-placeholder"
             :maxlength="80"
             confirm-type="done"
-          />
-        </view>
-
-        <!--
-          ★ 不计入预算 ｜ 待报销（本轮用户第 1 / 3 条）★
-            位置：备注下方一行。
-          ★ 没有标题、没有说明小字 ★
-            就是一条竖分割线居中两栏 —— 和交易详情页完全一致，
-            两边都交给 ExcludeFlags 组件（联动规则只写一份）。
-          ★ 只有支出才显示 ★
-            收入/转账既没有预算额度概念，也不可能「报销」。
-        -->
-        <view v-if="form.type === 'expense' && !isPersonCategory" class="form-row form-row-flags">
-          <ExcludeFlags
-            :exclude-budget="form.excludeBudget"
-            :reimburse-status="form.reimburseStatus"
-            :can-reimburse="form.type === 'expense'"
-            :reimburse-disabled="reimburseDisabled"
-            @update="onFlagsUpdate"
           />
         </view>
       </view>
@@ -652,26 +630,28 @@ export default {
     })
 
     /**
-     * 分类固定两行，每行 6 个位置（最多 12 个）。
+     * 分类固定四行，每行 8 个位置（最多 32 个）。
      *
      * 规则：
-     *   - 分类 ≤ 11 个：全部直接显示，不需要「更多」
-     *   - 分类 > 11 个：前 11 个直接显示，第 12 个位置是「更多」按钮，
-     *     点它弹出完整分类面板选其余的
+     *   - 分类 ≤ 31 个：全部直接显示，不需要「更多」
+     *   - 分类 > 31 个：前 31 个直接显示，第 32 个位置是「更多」按钮
      */
-    const CAT_SLOTS = 12
-    const PER_ROW = 6
+    const CAT_SLOTS = 32
+    const PER_ROW = 8
+    const CAT_ROWS = 4
     /** 「更多」按钮占掉一个位置，实际直接显示的分类上限 */
-    const DIRECT_MAX = 11
+    const DIRECT_MAX = CAT_SLOTS - 1
 
     const categoryRows = computed(() => {
       const list = categoryList.value
       const hasMore = list.length > DIRECT_MAX
       const direct = hasMore ? list.slice(0, DIRECT_MAX) : list.slice(0, CAT_SLOTS)
 
-      const row1 = direct.slice(0, PER_ROW)
-      const row2 = direct.slice(PER_ROW, PER_ROW * 2)
-      return [row1, row2]
+      const rows = []
+      for (let i = 0; i < CAT_ROWS; i++) {
+        rows.push(direct.slice(i * PER_ROW, (i + 1) * PER_ROW))
+      }
+      return rows
     })
 
     /** 「更多」面板里要显示的分类（第 12 个位置之后的） */
@@ -922,6 +902,12 @@ export default {
     const shortDate = computed(() => {
       const [, m, d] = form.occurred_day.split('-')
       return `${Number(m)}/${Number(d)}`
+    })
+
+    /** 日期胶囊文案：今天/昨天/前天，否则 M/D */
+    const dateChipLabel = computed(() => {
+      const hit = quickDays.value.find((d) => d.day === form.occurred_day)
+      return hit ? hit.label : shortDate.value
     })
 
     /* ------------------------------------------------------ 方法 */
@@ -1619,7 +1605,7 @@ export default {
        *   but is not defined on instance"，不报错、不白屏，很难发现。
        */
       tags,
-      selectedTags, selectedTagNames, selectedTagDisplay, quickDays, isQuickDay, shortDate,
+      selectedTags, selectedTagNames, selectedTagDisplay, quickDays, isQuickDay, shortDate, dateChipLabel,
       showAccountPicker, showToAccountPicker, showTagPicker, onTagSheetPicked, onTagCreated, calendarRef, calendarValue, maxDate, minDate,
       timePickerRef, timePickerValue, openTimePicker, onTimeConfirm,
       catIconStyle, isSameDay, switchType, pickCategory, pickDay,
@@ -1779,8 +1765,36 @@ export default {
 /* 外币：金额标签行的汇率（只读，紧跟在「金额」后面） */
 .amount-label-row {
   display: flex;
-  align-items: baseline;
+  align-items: center;
   gap: 14rpx;
+}
+
+/* 当前分类：金额区最右侧的轻胶囊 */
+.amount-cat {
+  margin-left: auto;
+  display: flex;
+  align-items: center;
+  gap: 8rpx;
+  max-width: 46%;
+  padding: 6rpx 16rpx;
+  border-radius: 999rpx;
+  background-color: var(--app-card-2);
+  border: 1rpx solid var(--app-line);
+}
+
+.amount-cat-name {
+  font-size: 22rpx;
+  color: var(--app-text-2);
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+}
+
+.amount-cat-arrow {
+  font-size: 22rpx;
+  line-height: 1;
+  color: var(--app-text-3);
+  flex-shrink: 0;
 }
 
 .rate-inline {
@@ -1799,17 +1813,17 @@ export default {
 }
 
 
-/* 分类：固定两行，每行 6 个位置 */
+/* 分类：固定四行，每行 8 个位置 */
 .cat-rows {
   display: flex;
   flex-direction: column;
-  gap: 16rpx;
-  padding: 16rpx 32rpx 20rpx;
+  gap: 10rpx;
+  padding: 12rpx 32rpx 14rpx;
 }
 
 .cat-row {
   display: flex;
-  gap: 8rpx;
+  gap: 6rpx;
   flex-shrink: 0;
 }
 
@@ -1818,13 +1832,13 @@ export default {
   flex-direction: column;
   align-items: center;
   flex-shrink: 0;
-  width: 108rpx;
-  gap: 8rpx;
+  width: 78rpx;
+  gap: 4rpx;
 }
 
 .cat-icon-wrap {
-  width: 80rpx;
-  height: 80rpx;
+  width: 56rpx;
+  height: 56rpx;
   border-radius: 50%;
   display: flex;
   align-items: center;
@@ -1833,9 +1847,8 @@ export default {
   /*
    * ★ 必须 border-box ★
    *   选中时这一圈描边是 3rpx 的 border（见 utils/categoryIcon.js）。
-   *   默认的 content-box 会把 border 加在 80rpx 之外 ——
-   *   选中项变成 86rpx，一排分类跟着抖动。
-   *   加上 border-box 之后描边画在 80rpx 内部，尺寸恒定。
+   *   默认的 content-box 会把 border 加在 56rpx 之外 ——
+   *   选中项变大，一排分类跟着抖动。
    */
   box-sizing: border-box;
 }
@@ -1850,8 +1863,12 @@ export default {
 }
 
 .cat-name {
-  font-size: 22rpx;
+  font-size: 18rpx;
   text-align: center;
+  max-width: 100%;
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
   transition: color 0.2s;
 }
 
@@ -1862,16 +1879,76 @@ export default {
 }
 
 .cat-more-dots {
-  font-size: 34rpx;
+  font-size: 28rpx;
   font-weight: 600;
   color: var(--app-text-3);
   line-height: 1;
   letter-spacing: 2rpx;
 }
 
+/* 快捷胶囊：账户 / 标签 / 日期 / 时间 + 两个勾选胶囊 */
+.quick-chips {
+  width: 100%;
+  flex-shrink: 0;
+  padding: 4rpx 32rpx 14rpx;
+  box-sizing: border-box;
+}
+
+.quick-chips-inner {
+  display: inline-flex;
+  align-items: center;
+  gap: 12rpx;
+  padding: 2rpx 0;
+  white-space: nowrap;
+}
+
+.quick-chip {
+  flex-shrink: 0;
+  display: flex;
+  align-items: center;
+  gap: 8rpx;
+  padding: 10rpx 20rpx;
+  border-radius: 999rpx;
+  background-color: var(--app-card);
+  border: 1rpx solid var(--app-line);
+  box-shadow: 0 2rpx 10rpx rgba(0, 0, 0, 0.10);
+}
+
+.quick-chip:active {
+  opacity: 0.7;
+}
+
+.quick-chip-label {
+  font-size: 20rpx;
+  color: var(--app-text-3);
+}
+
+.quick-chip-value {
+  font-size: 22rpx;
+  color: var(--app-text-2);
+  max-width: 240rpx;
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+}
+
+.quick-chip-value.is-placeholder {
+  color: var(--app-text-3);
+}
+
+.quick-chip-arrow {
+  font-size: 22rpx;
+  line-height: 1;
+  color: var(--app-text-3);
+  flex-shrink: 0;
+}
+
+.wot-theme-dark .quick-chip {
+  box-shadow: 0 2rpx 12rpx rgba(0, 0, 0, 0.55);
+}
+
 .form-rows {
   padding: 0 32rpx;
-  border-top: 1rpx solid var(--app-line);
 }
 
 .form-row {
@@ -2038,19 +2115,6 @@ export default {
 .person-input {
   text-align: right;
   min-width: 0;
-}
-
-/*
- * 「不计入预算 ｜ 待报销」那一行
- *
- * ★ 本轮用户第 1 条 ★
- *   去掉标题与说明小字后，这一行就是竖分割线居中两栏。
- *   ExcludeFlags 自己 flex:1 + 居中，这里只把行内边距收掉，
- *   让分割线落在面板可视区的正中间。
- */
-.form-row-flags {
-  justify-content: center;
-  min-height: 84rpx;
 }
 
 .person-pick {

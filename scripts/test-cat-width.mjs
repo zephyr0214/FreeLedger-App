@@ -1,71 +1,76 @@
 /**
- * 分类固定两行 + 「更多」按钮的分配规则验证
+ * 分类固定四行 + 「更多」按钮的分配规则验证
  *
  *   node scripts/test-cat-width.mjs
  *
  * 规则：
- *   - 固定两行，每行 6 个位置（最多 12 个）
- *   - 分类 ≤ 11 个：全部直接显示，不需要「更多」
- *   - 分类 > 11 个：前 11 个直接显示，第 12 个位置是「更多」
+ *   - 固定四行，每行 8 个位置（最多 32 个）
+ *   - 分类 ≤ 31 个：全部直接显示，不需要「更多」
+ *   - 分类 > 31 个：前 31 个直接显示，第 32 个位置是「更多」
  */
 
-const CAT_SLOTS = 12
-const PER_ROW = 6
-const DIRECT_MAX = 11
+const CAT_SLOTS = 32
+const PER_ROW = 8
+const ROWS = 4
+const DIRECT_MAX = 31
 
-/** 按规则分配，返回每行实际显示的项数（最后一项可能是「更多」占位） */
+/** 按规则分配，返回每行实际占用的位置数（最后一项可能是「更多」占位） */
 function splitRows(catCount) {
-  if (catCount === 0) return [0, 0]
-
   const hasMore = catCount > DIRECT_MAX
   const direct = hasMore ? DIRECT_MAX : Math.min(catCount, CAT_SLOTS)
+  const rows = new Array(ROWS).fill(0)
 
-  let row1 = Math.min(direct, PER_ROW)
-  let row2 = Math.max(direct - PER_ROW, 0)
+  for (let i = 0; i < direct; i++) {
+    rows[Math.floor(i / PER_ROW)] += 1
+  }
+  if (hasMore) rows[ROWS - 1] += 1
 
-  // 「更多」占第 12 个位置（第 2 行第 6 位）
-  if (hasMore) row2 += 1
-
-  return [row1, row2]
+  return rows
 }
 
 let fail = 0
 
 console.log('=== 分配规则 ===')
-for (const n of [0, 1, 5, 6, 9, 10, 11, 12, 15, 32, 50]) {
-  const [r1, r2] = splitRows(n)
+for (const n of [0, 1, 5, 8, 9, 15, 31, 32, 50]) {
+  const rows = splitRows(n)
   const direct = n <= DIRECT_MAX ? n : DIRECT_MAX
   const more = n > DIRECT_MAX
-  const hasMoreSlot = more && r2 > (direct - PER_ROW)
+  const hasMoreSlot = more && rows[ROWS - 1] > (direct % PER_ROW || PER_ROW)
 
   console.log(
-    `  ${String(n).padStart(2)} 个 -> 第1行 ${r1} 个, 第2行 ${r2} 个` +
+    `  ${String(n).padStart(2)} 个 -> ` +
+    rows.map((r, i) => `第${i + 1}行 ${r} 个`).join(', ') +
     `  (直接显示 ${direct}, ${more ? '有更多按钮' : '无更多按钮'})`
   )
 
-  // 断言 1：恒为两行结构（第二行可能为空）
-  if (r1 > PER_ROW || r2 > PER_ROW) {
-    console.log('    ✗ 单行超过 6 个')
+  // 断言 1：恒为四行结构（后面的行可能为空）
+  if (rows.length !== ROWS) {
+    console.log('    ✗ 不是四行结构')
     fail++
   }
-  // 断言 2：直接显示的数量正确
-  const shown = r1 + r2 - (hasMoreSlot ? 1 : 0)
+  // 断言 2：每行不超过 8 个位置
+  if (rows.some((r) => r > PER_ROW)) {
+    console.log('    ✗ 单行超过 8 个')
+    fail++
+  }
+  // 断言 3：直接显示的数量正确
+  const shown = rows.reduce((a, b) => a + b, 0) - (hasMoreSlot ? 1 : 0)
   if (shown !== direct) {
     console.log(`    ✗ 实际显示 ${shown} 个，应为 ${direct} 个`)
     fail++
   }
-  // 断言 3：总位置不超过 12
-  if (r1 + r2 > CAT_SLOTS) {
-    console.log('    ✗ 总位置超过 12')
+  // 断言 4：总位置不超过 32
+  if (rows.reduce((a, b) => a + b, 0) > CAT_SLOTS) {
+    console.log('    ✗ 总位置超过 32')
     fail++
   }
-  // 断言 4：超出时必须有「更多」按钮
-  if (n > DIRECT_MAX && !hasMoreSlot) {
+  // 断言 5：超出时必须有「更多」按钮
+  if (more && !hasMoreSlot) {
     console.log('    ✗ 分类超量但没有「更多」按钮')
     fail++
   }
-  // 断言 5：未超量时不能有「更多」按钮
-  if (n <= DIRECT_MAX && hasMoreSlot) {
+  // 断言 6：未超量时不能有「更多」按钮
+  if (!more && hasMoreSlot) {
     console.log('    ✗ 分类未超量却出现「更多」按钮')
     fail++
   }
