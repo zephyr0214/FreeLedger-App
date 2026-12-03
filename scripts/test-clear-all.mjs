@@ -453,12 +453,12 @@ console.log('=== 清空/刷新时 wot 队列访问已销毁组件 ===')
 {
   const main = read('main.js')
   check(
-    '根组件注入安全浮层队列',
-    /app\.provide\('__QUEUE_KEY__',\s*wotQueue\)/.test(main),
-    true
+    '不再用 app.provide 重复注入（否则 App 会报 overwritten 警告）',
+    /app\.provide\('__QUEUE_KEY__'/.test(main),
+    false
   )
   check(
-    '全局 mixin 给页面补一份安全队列',
+    '全局 mixin 给 App 和页面注入安全队列',
     /app\.mixin\(\{[\s\S]{0,160}?provide:\s*\{[\s\S]{0,100}?__QUEUE_KEY__:\s*wotQueue/.test(main),
     true
   )

@@ -12,11 +12,10 @@ export function createApp() {
    * 清空所有数据时首页多行 wd-swipe-action 同时卸载，
    * 库自带的模块级队列会访问已销毁代理的 `$` 并抛错。
    *
-   * 根组件的 provide 在部分 uni-app 页面上下文中取不到，
-   * 再用全局 mixin 给每个页面补一份；两边指向同一个单例队列，
-   * 不会出现两份队列互相不知道对方行的情况。
+   * 只用全局 mixin，不再同时 app.provide：
+   * 两处都写会让 App 自身出现重复 provide 并触发 Vue 警告。
+   * mixin 会覆盖 App 和每个页面，页面里的 wot 组件都能取到同一个单例。
    */
-  app.provide('__QUEUE_KEY__', wotQueue)
   app.mixin({
     provide: {
       __QUEUE_KEY__: wotQueue
