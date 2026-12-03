@@ -159,8 +159,8 @@ export function categoryRingStyle(active, primaryColor) {
 /**
  * 分类图标的完整样式（底色 + 前景色 + 选中圈）。
  *
- * 三个弹层（记账面板 / 周期面板 / 更多分类面板）都用它，
- * 保证三处的选中观感完全一致。
+ * 适合「未选中用中性灰、选中才点亮分类色」的场景。
+ * 分类选择面板改用下面的 categoryPickerIconStyle（始终显示分类底色）。
  *
  * @param {object} cat 分类对象
  * @param {string} primaryColor 主题色
@@ -171,6 +171,35 @@ export function categoryRingStyle(active, primaryColor) {
 export function categoryIconFullStyle(cat, primaryColor, active = false, isDark = false) {
   return {
     ...categoryIconStyle(cat, primaryColor, active, isDark),
+    ...categoryRingStyle(active, primaryColor)
+  }
+}
+
+/**
+ * 分类选择面板的图标样式：**始终显示分类本色浅底**。
+ *
+ * ★ 为什么不复用 categoryIconFullStyle ★
+ *   那一版未选中是中性灰底，三个面板（记账 / 周期 / 更多分类）
+ *   放在一起时，用户看到的是一排灰圆圈，认不出分类颜色；
+ *   用户要求图标底色跟随分类（也就是主题外观里的「分类背景色」观感）。
+ *   所以这里无论选中与否都用分类色浅底，选中只靠主题色圈 + 文字加粗区分。
+ *
+ * ★ 图标本身仍跟随主题外观里的「图标样式」★
+ *   图片由 CategoryGlyph 统一读取 settingStore.emojiStyle，
+ *   面板只负责底色和选中圈，不另存一套样式。
+ *
+ * @param {object} cat 分类对象
+ * @param {string} primaryColor 主题色（分类没设颜色时兜底）
+ * @param {boolean} active 是否选中
+ * @param {boolean} isDark 是否深色模式
+ * @returns {{ backgroundColor: string, color: string, border: string }}
+ */
+export function categoryPickerIconStyle(cat, primaryColor, active = false, isDark = false) {
+  const fallback = primaryColor || FALLBACK_CATEGORY_COLOR
+  const color = categoryColor(cat, fallback)
+  return {
+    backgroundColor: categoryTint(color, isDark),
+    color,
     ...categoryRingStyle(active, primaryColor)
   }
 }

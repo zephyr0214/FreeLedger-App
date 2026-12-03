@@ -103,7 +103,7 @@ import CategoryGlyph from '@/components/CategoryGlyph.vue'
 import CategoryEditorSheet from '@/components/CategoryEditorSheet.vue'
 import HeaderAction from '@/components/HeaderAction.vue'
 import { groupCategoriesByParent, sortCategoryGroupsByCount } from '@/utils/categorySort.js'
-import { categoryIconFullStyle, categoryGroupIconStyle } from '@/utils/categoryIcon.js'
+import { categoryPickerIconStyle, categoryGroupIconStyle } from '@/utils/categoryIcon.js'
 import { isFixedCategory } from '@/api/category.js'
 import { pushLayer } from '@/utils/layerStack.js'
 
@@ -183,14 +183,15 @@ export default {
     }
 
     /**
-     * 分类图标的配色（未选中浅灰底；选中浅色底 + 主题色圈；图标始终是分类本色）
+     * 分类图标的配色（始终是分类色浅底 + 分类本色图标；选中多一圈主题色）
      *
-     * ★ 选中态多一圈主题色描边 ★
-     *   和记账面板 / 周期面板走同一个函数（categoryIconFullStyle），
-     *   三处的选中观感完全一致。
+     * ★ 和记账面板 / 周期面板走同一个函数 ★
+     *   categoryPickerIconStyle 保证三处无论是否选中都显示分类底色，
+     *   用户一眼就能按颜色认出分类；选中态再用主题色圈区分。
+     *   图标图片仍由 CategoryGlyph 读取主题外观里的「图标样式」。
      */
     function iconStyle(cat, active) {
-      return categoryIconFullStyle(cat, primaryColor.value, active, settingStore.isDark)
+      return categoryPickerIconStyle(cat, primaryColor.value, active, settingStore.isDark)
     }
 
     /** 分组标题（一级分类）的图标配色：始终是分类色的浅色底 */

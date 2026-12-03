@@ -1073,6 +1073,22 @@ uni-input .uni-input-input {
   width: 100%;
 }
 
+/**
+ * 头像图片：任何主题下都保持原色
+ *
+ * ★ 用户反馈 ★
+ *   深色模式里头像被反色，用户要求「头像保持原状」。
+ *   头像属于用户内容，不应该参与主题反色 / 自动暗化：
+ *   这里显式清掉滤镜，并禁止系统强制颜色调整覆盖图片。
+ *   （记录里已上传的图片本身不会随主题重新着色。）
+ */
+.avatar-img,
+.wd-avatar .wd-img__image {
+  filter: none !important;
+  -webkit-filter: none !important;
+  forced-color-adjust: none;
+}
+
 /* 过渡动画 */
 .fade-enter-active, .fade-leave-active {
   transition: opacity 0.2s ease;

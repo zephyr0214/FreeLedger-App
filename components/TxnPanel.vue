@@ -422,7 +422,7 @@ import { fetchLatestRates } from '@/api/exchangeRate.js'
 import CategoryGlyph from '@/components/CategoryGlyph.vue'
 import AccountIcon from '@/components/AccountIcon.vue'
 import { sortCategoriesByUsage, isSelectableCategory, isInternalOnlyCategory } from '@/utils/categorySort.js'
-import { categoryIconFullStyle } from '@/utils/categoryIcon.js'
+import { categoryPickerIconStyle } from '@/utils/categoryIcon.js'
 import { alertDialog } from '@/utils/dialog.js'
 import { pushLayer } from '@/utils/layerStack.js'
 
@@ -936,21 +936,20 @@ export default {
     /**
      * 分类图标的配色。
      *
-     * ★ 与交易流水保持一致 ★
-     *   分类色半透明底（浅色 22 / 深色 4D）+ 分类本色图标。
-     *   以前这里是「深色实底 + 白图标」，选中时整块分类色，
-     *   同一个分类在流水里和记账弹层里完全是两种观感。
+     * ★ 每个分类始终显示自己的浅色底 ★
+     *   分类色半透明底（浅色 22 / 深色 4D）+ 分类本色图标；
+     *   不再让未选中项统一变灰，否则一排图标认不出分类颜色。
+     *   图标图片仍由 CategoryGlyph 读取主题外观里的「图标样式」。
      *
      * ★ 选中态还要多一圈主题色描边 ★
-     *   只靠底色区分在浅色主题下太弱（选中「分类色 + 22」≈ 13% 透明，
-     *   未选中是 --app-card-2 浅灰），扫一眼看不出选的是哪个。
-     *   加一圈 3rpx 主题色描边后一眼可辨，见 utils/categoryIcon.js。
+     *   底色都一样时，选中只靠背景会分不出来；
+     *   3rpx 主题色圈 + 文字变深，一眼能看出当前选的是哪个。
      *
      * @param {object} cat 分类对象
      * @param {boolean} active 是否选中
      */
     function catIconStyle(cat, active) {
-      return categoryIconFullStyle(cat, primaryColor.value, active, settingStore.isDark)
+      return categoryPickerIconStyle(cat, primaryColor.value, active, settingStore.isDark)
     }
 
     function isSameDay(a, b) {

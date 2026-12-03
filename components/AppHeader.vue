@@ -8,6 +8,7 @@
           :src="avatarUrl"
           size="56rpx"
           shape="round"
+          bg-color="#F2F3F5"
         />
         <view v-else class="avatar-placeholder" :style="{ backgroundColor: primaryColor }">
           <text class="avatar-text">{{ avatarText }}</text>

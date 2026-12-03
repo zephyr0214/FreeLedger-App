@@ -309,6 +309,11 @@ export default {
   overflow: hidden;
 }
 
+/* 头像图片不参与深色反色；透明头像保留浅色底 */
+.avatar-img {
+  background-color: #f2f3f5;
+}
+
 .avatar-empty {
   display: flex;
   align-items: center;

@@ -465,6 +465,11 @@ export default {
   pointer-events: none;
 }
 
+/*
+ * 头像外圈保持浅色模式的主题色描边，深色模式也不换色。
+ * 用户反馈「头像保持原状，不要反色」——
+ * 头像属于用户内容，外圈不该跟着主题反向换色。
+ */
 .profile-avatar {
   position: relative;
   z-index: 1;
@@ -484,6 +489,8 @@ export default {
 .avatar-img {
   width: 100%;
   height: 100%;
+  /* 透明头像在深色模式下也保持浅色底，不跟主题反色 */
+  background-color: #f2f3f5;
 }
 
 .avatar-letter {
@@ -690,12 +697,6 @@ export default {
     0 30rpx 70rpx -40rpx rgba(0, 0, 0, 0.9),
     0 2rpx 8rpx rgba(0, 0, 0, 0.35),
     inset 0 1rpx 0 rgba(255, 255, 255, 0.07);
-}
-
-.wot-theme-dark .profile-avatar {
-  box-shadow:
-    0 0 0 4rpx var(--app-card),
-    0 0 0 9rpx rgba(255, 255, 255, 0.08);
 }
 
 .wot-theme-dark .profile-arrow {

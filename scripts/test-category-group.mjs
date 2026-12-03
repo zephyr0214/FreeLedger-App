@@ -5,14 +5,15 @@
  *
  * 背景（用户需求）
  *   1. 记账弹层（含周期弹层）里的分类图标底色：
- *      未选中 = 浅浅的灰色底（深浅色模式自适应）；
- *      选中   = 分类色的浅色底（与交易流水一致）；
- *      图标   = 始终是分类本色。
+ *      每个分类始终显示自己的分类色浅色底；
+ *      选中再用一圈主题色描边区分；
+ *      图标始终是分类本色，并跟随主题外观里的图标样式。
  *   2. 「更多分类」面板要按一级分类分组，把所有二级分类显示在它的一级分类下面。
  *
  * 检查项：
- *   1. categoryIconStyle：未选中浅灰底、选中分类色浅底、图标始终本色
- *   2. groupCategoriesByParent：二级归到一级下面、无二级的一级自己成组、
+ *   1. categoryPickerIconStyle：始终分类色浅底、选中加主题色圈
+ *   2. 旧的 categoryIconStyle / categoryIconFullStyle：保留未选中灰底语义
+ *   3. groupCategoriesByParent：二级归到一级下面、无二级的一级自己成组、
  *      父级缺失时不丢分类、组顺序按首次出现位置
  */
 
@@ -25,6 +26,7 @@ import {
   categoryGroupIconStyle,
   categoryRingStyle,
   categoryIconFullStyle,
+  categoryPickerIconStyle,
   UNSELECTED_ICON_BG,
   FALLBACK_CATEGORY_COLOR
 } from '../utils/categoryIcon.js'
@@ -224,6 +226,34 @@ check(
   }
 )
 
+/* ============================ 1c. 分类选择面板：始终显示分类底色 */
+
+console.log('\n=== 分类选择面板：每个分类始终显示分类背景色 ===')
+
+check(
+  '未选中也显示分类色浅底',
+  categoryPickerIconStyle({ color: '#FF976A' }, PRIMARY, false),
+  { backgroundColor: '#FF976A22', color: '#FF976A', border: '3rpx solid transparent' }
+)
+
+check(
+  '选中仍是分类色浅底 + 主题色圈',
+  categoryPickerIconStyle({ color: '#FF976A' }, PRIMARY, true),
+  { backgroundColor: '#FF976A22', color: '#FF976A', border: `3rpx solid ${PRIMARY}` }
+)
+
+check(
+  '深色模式分类底色加深到 4D',
+  categoryPickerIconStyle({ color: '#FF976A' }, PRIMARY, false, true),
+  { backgroundColor: '#FF976A4D', color: '#FF976A', border: '3rpx solid transparent' }
+)
+
+check(
+  '分类没设颜色时用主题色做浅底',
+  categoryPickerIconStyle({}, PRIMARY, false),
+  { backgroundColor: PRIMARY + '22', color: PRIMARY, border: '3rpx solid transparent' }
+)
+
 /*
  * ★ 灰色分类也要能看出选中 ★
  *   「其他支出」这类分类色是 #969799（中性灰），
@@ -253,7 +283,7 @@ console.log('\n=== 三个弹层都用同一个样式函数 ===')
 
   for (const rel of PANELS) {
     const code = readFileSync(join(ROOT, rel), 'utf-8')
-    check(`${rel} 用 categoryIconFullStyle`, /categoryIconFullStyle/.test(code), true)
+    check(`${rel} 用 categoryPickerIconStyle`, /categoryPickerIconStyle/.test(code), true)
     // 图标外框必须 border-box，否则选中时会被 6rpx 边框撑大
     check(`${rel} 图标外框是 border-box`, /box-sizing:\s*border-box/.test(code), true)
   }

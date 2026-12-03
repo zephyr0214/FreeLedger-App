@@ -1849,9 +1849,18 @@ export default {
   border-radius: 999rpx;
   background-color: var(--app-card);
   border: 1rpx solid var(--app-line);
+  /* 与「智能助手」等 HeaderAction 胶囊同一层阴影，避免右侧入口看起来是平的 */
+  box-shadow: 0 4rpx 14rpx -10rpx rgba(15, 23, 42, 0.45);
   font-size: 21rpx;
   color: var(--app-text-2);
   flex-shrink: 0;
+}
+
+.wot-theme-dark .section-more {
+  /* 深色下黑色投影看不见，用卡片同款内高光保留层次 */
+  box-shadow:
+    0 18rpx 44rpx -36rpx rgba(0, 0, 0, 0.85),
+    inset 0 1rpx 0 rgba(255, 255, 255, 0.05);
 }
 
 .section-more-arrow {

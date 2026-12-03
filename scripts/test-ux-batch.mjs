@@ -220,5 +220,27 @@ console.log('=== 全局卡片材质：不误伤详情页日期分组头 ===')
   )
 }
 
+console.log('=== 头像不反色 / 查看全部有阴影 ===')
+
+{
+  const app = read('App.vue')
+  check(
+    '头像图片显式清掉滤镜',
+    /\.avatar-img,[\s\S]{0,120}?filter: none !important/.test(app),
+    true
+  )
+  check('头像图片禁止系统强制颜色调整', /forced-color-adjust: none/.test(app), true)
+
+  const header = read('components/AppHeader.vue')
+  check('头部头像固定浅色底，不跟深色主题变暗', /bg-color="#F2F3F5"/.test(header), true)
+
+  const mine = read('pages/mine/index.vue')
+  check('我的页头像图片有固定浅色底', /\.avatar-img \{[^}]*background-color: #f2f3f5/.test(mine), true)
+  check('我的页深色模式不再改头像外圈', /\.wot-theme-dark \.profile-avatar/.test(mine), false)
+
+  const home = read('pages/index/index.vue')
+  check('「查看全部」胶囊有阴影', /\.section-more \{[^}]*box-shadow/.test(home), true)
+}
+
 console.log(`\n=== 结果: ${pass} 通过 / ${fail} 失败 ===`)
 if (fail > 0) process.exit(1)
