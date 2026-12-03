@@ -446,6 +446,24 @@ console.log('=== seedDefaultCategories / syncDefaultCategories ===')
   )
 }
 
+/* ------------------------------------- 5) wot 浮层队列必须注入到页面 */
+
+console.log('=== 清空/刷新时 wot 队列访问已销毁组件 ===')
+
+{
+  const main = read('main.js')
+  check(
+    '根组件注入安全浮层队列',
+    /app\.provide\('__QUEUE_KEY__',\s*wotQueue\)/.test(main),
+    true
+  )
+  check(
+    '全局 mixin 给页面补一份安全队列',
+    /app\.mixin\(\{[\s\S]{0,160}?provide:\s*\{[\s\S]{0,100}?__QUEUE_KEY__:\s*wotQueue/.test(main),
+    true
+  )
+}
+
 /* ------------------------------------------------------------ */
 
 console.log(`\n=== 结果: ${pass} 通过 / ${fail} 失败 ===`)
