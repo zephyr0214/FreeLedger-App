@@ -192,5 +192,18 @@ console.log('=== 组件管理：默认显示配置 ===')
   check('账户支持视图+收支', STATS_PANEL_DEFS.find((d) => d.key === 'account').defaults, ['view', 'type'])
 }
 
+console.log('=== 全局卡片材质：不误伤详情页日期分组头 ===')
+
+{
+  const app = read('App.vue')
+  check('全局 group-list 只在 .group 容器内增强', /body \.app-page \.group > \.group-list/.test(app), true)
+  check('没有裸 .group-list 全局卡片规则', /body \.app-page \.group-list\b/.test(app), false)
+  check(
+    'RecentTxnList 的日期头外层不套卡片底',
+    /\.group-list\s*\{[^}]*background-color/.test(read('components/RecentTxnList.vue')),
+    false
+  )
+}
+
 console.log(`\n=== 结果: ${pass} 通过 / ${fail} 失败 ===`)
 if (fail > 0) process.exit(1)
