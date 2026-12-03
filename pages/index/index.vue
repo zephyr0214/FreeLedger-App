@@ -118,32 +118,10 @@
           </view>
 
           <!--
-            先给结论：本月结余单独一条横条
-            ★ 本轮重构 ★
-              三个小数字挤在一行时，「结余」和另外两个收入指标没有主次；
-              把它抽成一条独立横条，配「盈余 / 超支 / 持平」标签，
-              一屏之内先看到本月盈亏，再看收入细节。
+            下方：今日收入 / 本月收入 / 本月结余
+            ★ 结余回到原来的三列并排（用户要求）★
+              正数绿、负数红，和收入指标一起横向对比。
           -->
-          <view class="ov-balance">
-            <view class="ov-balance-left">
-              <text class="ov-item-label">本月结余</text>
-              <MoneyText
-                :cents="overview.monthBalance"
-                variant="balance"
-                :size="34"
-                :weight="700"
-              />
-            </view>
-            <text
-              class="ov-balance-tag"
-              :class="{
-                'is-up': overview.monthBalance > 0,
-                'is-down': overview.monthBalance < 0
-              }"
-            >{{ overview.monthBalance > 0 ? '盈余' : overview.monthBalance < 0 ? '超支' : '持平' }}</text>
-          </view>
-
-          <!-- 下方：今日收入 / 本月收入 -->
           <view class="ov-split">
             <view class="ov-item">
               <text class="ov-item-label">今日收入</text>
@@ -153,6 +131,16 @@
             <view class="ov-item">
               <text class="ov-item-label">本月收入</text>
               <MoneyText :cents="overview.monthIncome" type="income" :size="30" :weight="500" />
+            </view>
+            <view class="ov-divider" />
+            <view class="ov-item">
+              <text class="ov-item-label">本月结余</text>
+              <MoneyText
+                :cents="overview.monthBalance"
+                variant="balance"
+                :size="30"
+                :weight="500"
+              />
             </view>
           </view>
 
@@ -1517,7 +1505,6 @@ export default {
 .ov-month-nav,
 .ov-top,
 .ov-split,
-.ov-balance,
 .ov-budgets {
   position: relative;
   z-index: 1;
@@ -1644,48 +1631,6 @@ export default {
   width: 1rpx;
   height: 36rpx;
   background: linear-gradient(180deg, transparent, var(--app-line) 30%, var(--app-line) 70%, transparent);
-}
-
-/* 本月结余：单独一条横条，比挤在三列里更有「结论感」 */
-.ov-balance {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: 16rpx;
-  margin-top: 16rpx;
-  padding: 14rpx 18rpx;
-  border-radius: 18rpx;
-  background-color: var(--app-card-2);
-  border: 1rpx solid var(--app-line);
-}
-
-.ov-balance-left {
-  display: flex;
-  align-items: baseline;
-  gap: 14rpx;
-  min-width: 0;
-}
-
-.ov-balance-tag {
-  flex-shrink: 0;
-  padding: 5rpx 12rpx;
-  border-radius: 999rpx;
-  font-size: 19rpx;
-  font-weight: 600;
-  line-height: 1;
-  letter-spacing: 0.5rpx;
-  color: var(--app-text-3);
-  background-color: var(--app-card);
-}
-
-.ov-balance-tag.is-up {
-  color: var(--app-success);
-  background-color: rgba(7, 193, 96, 0.12);
-}
-
-.ov-balance-tag.is-down {
-  color: var(--app-danger);
-  background-color: rgba(238, 10, 36, 0.12);
 }
 
 /* 下方预算：嵌在概览卡里的一层浅面板，和上半部分拉开层次 */
@@ -2249,7 +2194,6 @@ export default {
   border-color: rgba(255, 255, 255, 0.08);
 }
 
-.wot-theme-dark .ov-balance,
 .wot-theme-dark .ov-budgets {
   background-color: rgba(255, 255, 255, 0.045);
   border-color: rgba(255, 255, 255, 0.06);
