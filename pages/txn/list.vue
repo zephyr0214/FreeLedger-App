@@ -293,6 +293,7 @@ import { commonTagIds, tagDiff } from '@/utils/tagIntersect.js'
 import { formatWanYuan, formatTxnBalance } from '@/utils/money.js'
 import { buildTxnFilterQuery, countActiveFilters } from '@/utils/txnFilter.js'
 import { handleBackPress } from '@/utils/layerStack.js'
+import { bindSwipeAutoClose, closeOpenSwipes } from '@/utils/swipeState.js'
 import { confirmDialog, alertDialog } from '@/utils/dialog.js'
 import { createRowPressController } from '@/utils/rowPress.js'
 
@@ -405,6 +406,22 @@ export default {
      *   多选模式下点行就是勾选，不需要右滑。
      */
     const swipeStates = reactive({})
+
+    /*
+     * 点击页面任意位置都收起右滑。
+     * 用 document 捕获阶段监听，连 @click.stop 的按钮也能覆盖；
+     * 0ms 延迟让按钮自己的点击逻辑先跑完，再统一收起。
+     */
+    let swipeAutoCloseUnreg = null
+    onMounted(() => {
+      swipeAutoCloseUnreg = bindSwipeAutoClose(swipeStates)
+    })
+    onUnmounted(() => {
+      if (swipeAutoCloseUnreg) {
+        swipeAutoCloseUnreg()
+        swipeAutoCloseUnreg = null
+      }
+    })
 
     /** 多选模式 */
     const selectMode = ref(false)
@@ -1331,7 +1348,9 @@ export default {
      *   多选态下侧滑会直接退出整个「全部交易」页，勾了半天的选择全丢。
      */
     onBackPress(() => {
+      // 弹层优先：同时存在弹层和右滑时，先收最上层弹层
       if (handleBackPress()) return true
+      if (closeOpenSwipes(swipeStates)) return true
       if (selectMode.value) {
         exitSelectMode()
         return true

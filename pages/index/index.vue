@@ -555,6 +555,7 @@ import { buildTxnBadges } from '@/utils/txnBadges.js'
 import { commonTagIds, tagDiff } from '@/utils/tagIntersect.js'
 import { formatWanYuan, formatTxnBalance } from '@/utils/money.js'
 import { handleBackPress } from '@/utils/layerStack.js'
+import { bindSwipeAutoClose, closeOpenSwipes } from '@/utils/swipeState.js'
 import { createRowPressController } from '@/utils/rowPress.js'
 import { confirmDialog, alertDialog } from '@/utils/dialog.js'
 import { pickRecentDisplayList, isShowingAllToday } from '@/utils/recentDisplay.js'
@@ -595,6 +596,22 @@ export default {
      *   wd-swipe-action 会当成初始收起状态）。
      */
     const swipeStates = reactive({})
+
+    /*
+     * 点击页面任意位置都收起右滑。
+     * 用 document 捕获阶段监听，连 @click.stop 的按钮也能覆盖；
+     * 0ms 延迟让按钮自己的点击逻辑先跑完，再统一收起。
+     */
+    let swipeAutoCloseUnreg = null
+    onMounted(() => {
+      swipeAutoCloseUnreg = bindSwipeAutoClose(swipeStates)
+    })
+    onUnmounted(() => {
+      if (swipeAutoCloseUnreg) {
+        swipeAutoCloseUnreg()
+        swipeAutoCloseUnreg = null
+      }
+    })
 
     /** 标签弹层：是否打开、当前操作的那笔流水、回显的已选标签 */
     const showTagSheet = ref(false)
@@ -1354,7 +1371,10 @@ export default {
      *   这里返回 true 表示「本次返回已消费」，页面不动。
      */
     onBackPress(() => {
+      // 弹层优先：同时存在弹层和右滑时，先收最上层弹层
       if (handleBackPress()) return true
+      // 没有弹层再收起露出的右滑操作区，最后才处理多选 / 退出
+      if (closeOpenSwipes(swipeStates)) return true
       if (selectMode.value) {
         exitSelectMode()
         return true
@@ -1596,10 +1616,9 @@ export default {
 /* 下方预算：嵌在概览卡里的一层浅面板，和上半部分拉开层次 */
 .ov-budgets {
   margin-top: 20rpx;
-  padding: 20rpx;
-  border: 1rpx solid var(--app-line);
-  border-radius: 20rpx;
-  background-color: var(--app-card-2);
+  padding-top: 20rpx;
+  border-top: 1rpx solid var(--app-line);
+  background-color: transparent;
   display: flex;
   flex-direction: column;
   gap: 22rpx;

@@ -92,7 +92,6 @@
       v-model="showEditor"
       :tag="editingTag"
       @saved="onEditorSaved"
-      @deleted="onEditorDeleted"
     />
 
     <!-- 弹窗宿主：确定框统一用组件库样式 -->
@@ -104,7 +103,7 @@
 </template>
 
 <script>
-import { ref, reactive, computed, watch, onMounted } from 'vue'
+import { ref, reactive, computed, watch, onMounted, onUnmounted } from 'vue'
 import { onBackPress, onShow } from '@dcloudio/uni-app'
 import PageNav from '@/components/PageNav.vue'
 import EmptyState from '@/components/EmptyState.vue'
@@ -117,6 +116,7 @@ import { useSettingStore } from '@/stores/setting.js'
 import { listTags, deleteTag } from '@/api/tag.js'
 import { confirmDialog, alertDialog } from '@/utils/dialog.js'
 import { handleBackPress } from '@/utils/layerStack.js'
+import { bindSwipeAutoClose, closeOpenSwipes } from '@/utils/swipeState.js'
 import { chineseDayLabel, relativeDayFromDayKey } from '@/utils/date.js'
 
 export default {
@@ -134,6 +134,22 @@ export default {
      */
     const swipeStates = reactive({})
 
+    /*
+     * 点击页面任意位置都收起右滑。
+     * 用 document 捕获阶段监听，连 @click.stop 的按钮也能覆盖；
+     * 0ms 延迟让按钮自己的点击逻辑先跑完，再统一收起。
+     */
+    let swipeAutoCloseUnreg = null
+    onMounted(() => {
+      swipeAutoCloseUnreg = bindSwipeAutoClose(swipeStates)
+    })
+    onUnmounted(() => {
+      if (swipeAutoCloseUnreg) {
+        swipeAutoCloseUnreg()
+        swipeAutoCloseUnreg = null
+      }
+    })
+
     const primaryColor = computed(() => settingStore.primaryColor)
     const pageStyle = computed(() => settingStore.cssVars)
 
@@ -145,6 +161,8 @@ export default {
      */
     async function onDeleteTag(tag) {
       if (!tag || !tag.id) return
+      // 点删除立即收起右滑，再弹确认框
+      swipeStates[tag.id] = 'close'
       const ok = await confirmDialog({
         title: `删除标签「${tag.name}」？`,
         content: '相关交易不会被删除，只是取消标签关联',
@@ -183,6 +201,8 @@ export default {
     }
 
     function openEdit(tag) {
+      // 点右滑「编辑」先收起右滑，再开弹层
+      swipeStates[tag.id] = 'close'
       editingTag.value = tag
       showEditor.value = true
     }
@@ -194,11 +214,6 @@ export default {
 
     /** 编辑弹层保存成功：重新读标签列表 */
     async function onEditorSaved() {
-      await load()
-    }
-
-    /** 编辑弹层删除成功：重新读标签列表 */
-    async function onEditorDeleted() {
       await load()
     }
 
@@ -224,7 +239,12 @@ export default {
     })
 
     // 侧滑返回 / 返回键：标签编辑弹层打开时先收起弹层
-    onBackPress(() => handleBackPress())
+    onBackPress(() => {
+      // 弹层优先：同时存在弹层和右滑时，先收最上层弹层
+      if (handleBackPress()) return true
+      if (closeOpenSwipes(swipeStates)) return true
+      return false
+    })
 
     /**
      * 回到本页重新读标签
@@ -252,7 +272,7 @@ export default {
     return {
       settingStore, tags, showEditor, editingTag, swipeStates,
       primaryColor, pageStyle,
-      openCreate, openEdit, goDetail, onEditorSaved, onEditorDeleted, onDeleteTag, goBack,
+      openCreate, openEdit, goDetail, onEditorSaved, onDeleteTag, goBack,
       tagRecentText
     }
   }

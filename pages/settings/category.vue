@@ -199,7 +199,6 @@
       :parent="editorParent"
       :category="editorCategory"
       @saved="onEditorSaved"
-      @deleted="onEditorDeleted"
     />
 
     <!-- 弹窗宿主：确定框统一用组件库样式 -->
@@ -211,7 +210,7 @@
 </template>
 
 <script>
-import { ref, reactive, computed, watch, onMounted } from 'vue'
+import { ref, reactive, computed, watch, onMounted, onUnmounted } from 'vue'
 import { onShow, onBackPress } from '@dcloudio/uni-app'
 import PageNav from '@/components/PageNav.vue'
 import EmptyState from '@/components/EmptyState.vue'
@@ -230,6 +229,7 @@ import { sortCategoryTreeByCount } from '@/utils/categorySort.js'
 import { refreshCategoryIconCache } from '@/api/iconCache.js'
 import { confirmDialog, alertDialog } from '@/utils/dialog.js'
 import { handleBackPress } from '@/utils/layerStack.js'
+import { bindSwipeAutoClose, closeOpenSwipes } from '@/utils/swipeState.js'
 
 export default {
   components: {
@@ -252,6 +252,22 @@ export default {
      * key 是分类 id，值是该行当前是否展开（右滑打开）。
      */
     const swipeStates = reactive({})
+
+    /*
+     * 点击页面任意位置都收起右滑。
+     * 用 document 捕获阶段监听，连 @click.stop 的按钮也能覆盖；
+     * 0ms 延迟让按钮自己的点击逻辑先跑完，再统一收起。
+     */
+    let swipeAutoCloseUnreg = null
+    onMounted(() => {
+      swipeAutoCloseUnreg = bindSwipeAutoClose(swipeStates)
+    })
+    onUnmounted(() => {
+      if (swipeAutoCloseUnreg) {
+        swipeAutoCloseUnreg()
+        swipeAutoCloseUnreg = null
+      }
+    })
 
     /**
      * 收起某一行（或某些行）的右滑操作区
@@ -367,6 +383,8 @@ export default {
     }
 
     function openEdit(cat) {
+      // 点右滑「编辑」先收起右滑，再开弹层
+      closeSwipe(cat.id)
       editorCategory.value = cat
       editorParent.value = parentOf(cat)
       showEditor.value = true
@@ -375,14 +393,6 @@ export default {
     /** 编辑弹层保存成功：重新读分类树 */
     async function onEditorSaved() {
       await load()
-    }
-
-    /** 编辑弹层删除成功：重新读树并清理旧图标缓存 */
-    async function onEditorDeleted() {
-      await load()
-      refreshCategoryIconCache().catch((e) => {
-        console.warn('[category] 刷新图标缓存失败:', e && e.message)
-      })
     }
 
     /**
@@ -398,9 +408,12 @@ export default {
     async function onDelete(cat) {
       // 固定分类不能删
       if (isFixed(cat)) {
+        closeAllSwipes()
         uni.showToast({ title: `「${cat.name}」是固定分类，不能删除`, icon: 'none' })
         return
       }
+      // 点删除立即收起右滑，再弹确认框
+      closeAllSwipes()
       const isChild = !!cat.parent_id
       const ok = await confirmDialog({
         title: `删除「${cat.name}」？`,
@@ -410,8 +423,6 @@ export default {
         confirmText: '删除',
         danger: true
       })
-      // 确认框关掉了（不管是确认还是取消），右滑都收起来
-      closeAllSwipes()
       if (!ok) return
       try {
         await deleteCategory(cat.id)
@@ -475,7 +486,12 @@ export default {
     })
 
     // 侧滑返回 / 返回键：编辑弹层打开时先收起弹层，不退出本页
-    onBackPress(() => handleBackPress())
+    onBackPress(() => {
+      // 弹层优先：同时存在弹层和右滑时，先收最上层弹层
+      if (handleBackPress()) return true
+      if (closeOpenSwipes(swipeStates)) return true
+      return false
+    })
 
     return {
       settingStore, activeType, tree, expandedIds,
@@ -483,7 +499,7 @@ export default {
       primaryColor, pageStyle,
       switchType, toggleExpand, openCreate, openEdit,
       isFixed, goDetail, closeAllSwipes,
-      onEditorSaved, onEditorDeleted, onDelete, goBack, categoryTint
+      onEditorSaved, onDelete, goBack, categoryTint
     }
   }
 }
@@ -602,28 +618,22 @@ export default {
 /*
   子分类区
 
-  ★ 原来这里有一条 4rpx 的左侧竖线 + 40rpx 缩进 ★
-    用户反馈「左边一条竖线真丑陋」——
-    那种画法像代码编辑器里的缩进参考线，不像 App 列表。
-
-  现在的层级表达（干净的二级列表）：
-    1. 子类区整体用 --app-card-2 背景 —— 一眼能看出「这一块是二级的」
-    2. 子类行左缩进 28rpx —— 位置本身就说明从属关系
-    3. 子类图标比父类小一号（48rpx vs 68rpx）
-    4. 子类文字用次级色（--app-text-2），父类用主色（--app-text）
-  没有竖线、没有粗边框、没有大符号。
+  ★ 不再铺一层灰色底 ★
+    灰色底 + 左侧缩进看起来像独立面板，和父级卡片割裂，用户反馈「太丑」。
+    现在保留白卡片，用「缩进 + 小一号图标 + 次级文字」表达层级，
+    子行之间用细分隔线，视觉更安静。
 */
 .children {
-  background-color: var(--app-card-2);
-  padding: 4rpx 28rpx 4rpx 56rpx;
+  background-color: var(--app-card);
+  padding: 0 28rpx 0 96rpx;
 }
 
 .child-row {
   display: flex;
   align-items: center;
-  gap: 16rpx;
-  padding: 20rpx 0;
-  border-bottom: 1rpx solid var(--app-line);
+  gap: 14rpx;
+  padding: 18rpx 0;
+  border-bottom: 1rpx solid var(--app-divider);
 }
 
 .child-row:last-of-type {
@@ -632,9 +642,9 @@ export default {
 
 /* 子类自己的图标（比父类小一号） */
 .child-icon {
-  width: 48rpx;
-  height: 48rpx;
-  border-radius: 14rpx;
+  width: 44rpx;
+  height: 44rpx;
+  border-radius: 12rpx;
   display: flex;
   align-items: center;
   justify-content: center;
@@ -649,7 +659,7 @@ export default {
 
 .child-add {
   justify-content: flex-start;
-  padding: 20rpx 0;
+  padding: 18rpx 0;
   border-bottom: none;
 }
 

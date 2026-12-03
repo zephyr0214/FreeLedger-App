@@ -25,9 +25,14 @@
         <text class="day-title">{{ group.title }}</text>
 
         <view class="day-card">
-          <view
+          <wd-swipe-action
             v-for="txn in group.list"
             :key="txn.id"
+            v-model="swipeStates[txn.id]"
+            :disabled="selectMode"
+            class="txn-swipe"
+          >
+          <view
             class="txn-item"
             @click="onRowClick(txn)"
             @touchstart="onRowTouchStart(txn, $event)"
@@ -80,6 +85,15 @@
               <text v-if="balanceLabel(txn)" class="txn-balance">{{ balanceLabel(txn) }}</text>
             </view>
           </view>
+
+            <template #right>
+              <TxnSwipeActions
+                @edit="onSwipeEdit(txn)"
+                @tag="onSwipeTag(txn)"
+                @delete="onSwipeDelete(txn)"
+              />
+            </template>
+          </wd-swipe-action>
         </view>
       </view>
 
@@ -108,14 +122,21 @@
       @pending-reimburse="onBatchPendingReimburse"
     />
 
-    <!-- 批量编辑标签：打开时预选这批流水的共有标签 -->
+    <!-- 标签编辑：批量时预选共有标签，单笔时回显这笔自己的标签 -->
     <TxnTagSheet
       v-model="showTagSheet"
       :tags="tags"
       :selected-ids="tagSheetIds"
-      title="批量编辑标签"
+      :title="tagSheetTitle"
       @picked="onTagSheetPicked"
       @tag-created="onTagCreated"
+    />
+
+    <!-- 详情页流水右滑「编辑」：复用记账面板 -->
+    <TxnPanel
+      v-model="showTxnPanel"
+      :editing="editingTxn"
+      @saved="onTxnPanelSaved"
     />
   </view>
 </template>
@@ -136,13 +157,15 @@
  *   3. 点某条交易 -> /pages/txn/detail?id=xxx
  *   4. 右上角「全部 ›」-> 抛 more 事件，由页面决定跳哪里
  */
-import { computed, ref, onMounted, onUnmounted, watch } from 'vue'
+import { computed, ref, reactive, onMounted, onUnmounted, watch } from 'vue'
 import MoneyText from '@/components/MoneyText.vue'
 import EmptyState from '@/components/EmptyState.vue'
 import HeaderAction from '@/components/HeaderAction.vue'
 import TxnIcon from '@/components/TxnIcon.vue'
 import TxnBatchBar from '@/components/TxnBatchBar.vue'
 import TxnTagSheet from '@/components/TxnTagSheet.vue'
+import TxnSwipeActions from '@/components/TxnSwipeActions.vue'
+import TxnPanel from '@/components/TxnPanel.vue'
 import { formatDayHeader, formatTime } from '@/utils/date.js'
 import { listTags } from '@/api/tag.js'
 import { isLoanPersonCategory } from '@/api/loan.js'
@@ -151,18 +174,20 @@ import { formatTxnBalance } from '@/utils/money.js'
 import { commonTagIds, tagDiff } from '@/utils/tagIntersect.js'
 import { createRowPressController } from '@/utils/rowPress.js'
 import { pushLayer } from '@/utils/layerStack.js'
+import { bindSwipeAutoClose, closeOpenSwipes } from '@/utils/swipeState.js'
 import { confirmDialog, alertDialog } from '@/utils/dialog.js'
 import {
   batchDeleteTransactions,
   batchSetTxnTags,
-  batchSetExcludeFlags
+  batchSetExcludeFlags,
+  deleteTransaction
 } from '@/api/transaction.js'
 import { batchSetPendingReimburse } from '@/api/reimburse.js'
 import { useSettingStore } from '@/stores/setting.js'
 
 export default {
   name: 'RecentTxnList',
-  components: { MoneyText, EmptyState, HeaderAction, TxnIcon, TxnBatchBar, TxnTagSheet },
+  components: { MoneyText, EmptyState, HeaderAction, TxnIcon, TxnBatchBar, TxnTagSheet, TxnSwipeActions, TxnPanel },
   props: {
     /** 交易列表（已按时间倒序） */
     txns: { type: Array, default: () => [] },
@@ -278,6 +303,45 @@ export default {
      *   流水刷新（props.txns 变化）不需要重读标签。
      */
     const tags = ref([])
+    /** 每行右滑展开状态（与首页 / 全部交易页同一套） */
+    const swipeStates = reactive({})
+
+    /*
+     * 点击页面任意位置都收起右滑。
+     * 用 document 捕获阶段监听，连 @click.stop 的按钮也能覆盖；
+     * 0ms 延迟让按钮自己的点击逻辑先跑完，再统一收起。
+     */
+    let swipeAutoCloseUnreg = null
+    onMounted(() => {
+      swipeAutoCloseUnreg = bindSwipeAutoClose(swipeStates)
+    })
+    onUnmounted(() => {
+      if (swipeAutoCloseUnreg) {
+        swipeAutoCloseUnreg()
+        swipeAutoCloseUnreg = null
+      }
+    })
+    /** 详情页没有自己的 onBackPress 状态管理，组件自己登记到弹层栈 */
+    let swipeLayerUnreg = null
+    watch(
+      swipeStates,
+      () => {
+        const open = Object.keys(swipeStates).some((k) => {
+          const v = swipeStates[k]
+          return v && v !== 'close'
+        })
+        if (open && !swipeLayerUnreg) {
+          swipeLayerUnreg = pushLayer(() => closeOpenSwipes(swipeStates), 'recentTxnSwipe')
+        } else if (!open && swipeLayerUnreg) {
+          swipeLayerUnreg()
+          swipeLayerUnreg = null
+        }
+      },
+      { deep: true }
+    )
+    /** 单笔编辑：记账面板 */
+    const showTxnPanel = ref(false)
+    const editingTxn = ref(null)
 
     async function loadTags() {
       try {
@@ -498,10 +562,14 @@ export default {
 
     onUnmounted(() => {
       rowPress.dispose()
-      // 页面卸载时把多选登记从弹层栈摘掉，避免影响下一层
+      // 页面卸载时把多选登记 / 右滑登记从弹层栈摘掉，避免影响下一层
       if (unregSelectLayer) {
         unregSelectLayer()
         unregSelectLayer = null
+      }
+      if (swipeLayerUnreg) {
+        swipeLayerUnreg()
+        swipeLayerUnreg = null
       }
     })
 
@@ -594,22 +662,40 @@ export default {
       }
     }
 
-    /* ------------------------------------------------------ 批量标签 */
+    /* ------------------------------------------------------ 批量 / 单笔标签 */
 
     const showTagSheet = ref(false)
     /** 打开面板时的共有标签；提交时按差异增删 */
     const tagSheetCommon = ref([])
     const tagSheetIds = ref([])
+    /** 这次标签修改作用于哪些流水（批量多笔 / 单笔一条） */
+    const tagSheetTargetIds = ref([])
+    const tagSheetTitle = ref('批量编辑标签')
 
     function openBatchTag() {
       if (selectedIds.value.length === 0) return
+      tagSheetTargetIds.value = selectedIds.value.slice()
       tagSheetCommon.value = commonTagIds(pickedTxns())
       tagSheetIds.value = tagSheetCommon.value.slice()
+      tagSheetTitle.value = '批量编辑标签'
+      showTagSheet.value = true
+    }
+
+    /** 右滑单笔「标签」：回显这笔自己的标签 */
+    function onSwipeTag(txn) {
+      if (selectMode.value) return
+      swipeStates[txn.id] = 'close'
+      tagSheetTargetIds.value = [txn.id]
+      tagSheetCommon.value = Array.isArray(txn.tag_ids) ? txn.tag_ids.slice() : []
+      tagSheetIds.value = tagSheetCommon.value.slice()
+      tagSheetTitle.value = '编辑标签'
       showTagSheet.value = true
     }
 
     async function onTagSheetPicked(ids) {
       showTagSheet.value = false
+      const targets = tagSheetTargetIds.value.slice()
+      if (targets.length === 0) return
       const { added, removed } = tagDiff(tagSheetCommon.value, ids)
       if (added.length === 0 && removed.length === 0) {
         uni.showToast({ title: '没有变化', icon: 'none' })
@@ -617,10 +703,10 @@ export default {
       }
       try {
         if (added.length > 0) {
-          await batchSetTxnTags(selectedIds.value.slice(), added, 'add')
+          await batchSetTxnTags(targets, added, 'add')
         }
         if (removed.length > 0) {
-          await batchSetTxnTags(selectedIds.value.slice(), removed, 'remove')
+          await batchSetTxnTags(targets, removed, 'remove')
         }
         uni.showToast({ title: '标签已更新', icon: 'none' })
         emit('changed')
@@ -634,6 +720,43 @@ export default {
       await loadTags()
     }
 
+    /* ------------------------------------------------------ 单笔右滑操作 */
+
+    /** 右滑「编辑」：复用记账面板编辑这笔流水 */
+    function onSwipeEdit(txn) {
+      if (selectMode.value) return
+      swipeStates[txn.id] = 'close'
+      editingTxn.value = txn
+      showTxnPanel.value = true
+    }
+
+    /** 右滑「删除」：确认后删除，父页面通过 changed 刷新汇总 */
+    async function onSwipeDelete(txn) {
+      if (selectMode.value) return
+      // 点删除立即收起右滑，再弹确认框
+      swipeStates[txn.id] = 'close'
+      const ok = await confirmDialog({
+        title: '删除这笔流水？',
+        content: '删除后会同步修正账户余额，此操作不可撤销。',
+        confirmText: '删除',
+        danger: true
+      })
+      if (!ok) return
+      try {
+        await deleteTransaction(txn.id)
+        uni.showToast({ title: '已删除', icon: 'success' })
+        emit('changed')
+      } catch (e) {
+        await alertDialog({ title: '删除失败', content: e.message })
+      }
+    }
+
+    function onTxnPanelSaved() {
+      showTxnPanel.value = false
+      editingTxn.value = null
+      emit('changed')
+    }
+
     return {
       visibleTxns, groups, hasMoreThanShown, tags,
       txnTitle, txnSub, txnBadges, amountCents, amountType, amountSign, amountColor,
@@ -643,7 +766,9 @@ export default {
       selectMode, selectedIds, isSelected, exitSelect, onRowClick,
       onRowTouchStart, onRowTouchMove, onRowTouchEnd,
       onBatchDelete, onBatchExcludeBudget, onBatchPendingReimburse,
-      showTagSheet, tagSheetIds, openBatchTag, onTagSheetPicked, onTagCreated
+      swipeStates, showTxnPanel, editingTxn,
+      onSwipeEdit, onSwipeTag, onSwipeDelete, onTxnPanelSaved,
+      showTagSheet, tagSheetIds, tagSheetTitle, openBatchTag, onTagSheetPicked, onTagCreated
     }
   }
 }
@@ -707,6 +832,15 @@ export default {
   background-color: var(--app-card);
   border-radius: 20rpx;
   overflow: hidden;
+}
+
+/* 每行独立右滑；最后一行的分隔线由 wrapper 的 last-child 判定 */
+.txn-swipe {
+  background-color: var(--app-card);
+}
+
+.txn-swipe:last-child .txn-item::after {
+  display: none;
 }
 
 /*

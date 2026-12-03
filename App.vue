@@ -1118,6 +1118,24 @@ uni-input .uni-input-input {
   color-scheme: dark;
 }
 
+/**
+ * ============================================================
+   右滑操作区：让多个按钮横向排列
+   ============================================================
+ *
+ * wot-design-uni 的 wd-swipe-action 只给 __left / __right 定位于两侧，
+ * 没有给 display:flex。我们每个右滑区通常放「编辑 + 删除」两个 <view>，
+ * 默认块级布局会把删除按钮排到编辑下面、超出 100% 高度被裁掉 ——
+ * 用户实际只能看到「编辑」，以为没有删除按钮。
+ *
+ * 这里统一改成横向 flex：所有页面的右滑操作区都一次修好。
+ */
+.wd-swipe-action__left,
+.wd-swipe-action__right {
+  display: flex;
+  align-items: stretch;
+}
+
 /* 过渡动画 */
 .fade-enter-active, .fade-leave-active {
   transition: opacity 0.2s ease;

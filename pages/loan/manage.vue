@@ -101,25 +101,6 @@
               </view>
             </view>
 
-            <!--
-              ★ 标签 + 金额同一行（用户要求）★
-                以前是「金额在上、待归还/多归还」在下，两行堆在右侧，
-                和左边「人名 + N 笔 · 最近日期」两行挤在一起，
-                视觉上成了四行，一行信息量低还占高度。
-                改成横排后右侧只占一行，和左侧的人名对齐在同一基线。
-            -->
-            <!--
-              ★ 右侧两行，和左侧「人名 + 副标题」等高（用户要求）★
-                第一行：待归还/多归还 + 金额（横排）
-                第二行：手动结清按钮
-              以前按钮是组头下面单独一整行，右侧就显得比左侧「矮一截」，
-              而且那一行只有一个小胶囊，横向拉出一条空白。
-              挪进组头右列后，左右都是两行，整块成了一个规整的矩形。
-
-              ★ 为什么金额和按钮都在右列 ★
-                二者都是「这个人的结论」：多少钱、能不能结清。
-                放在同一列上下排，眼睛从上到下一扫就看完，不用回头找。
-            -->
             <view class="group-head-right">
               <view class="balance-row">
                 <text v-if="!g.settled" class="person-balance-label">{{ balanceLabel(g) }}</text>
@@ -136,19 +117,24 @@
               >{{ g.lastClosingDay }}</text>
 
               <!--
-                ★ 手动结清：两个方向都有，只要还没平账 ★
-                  用户要求「增加借入利息和借入未还两个系统分类，逻辑和借出保持一致，
-                  界面按钮正常添加，两个页面逻辑基本一致化」。
-                  所以借入页也有这个按钮，只是文案和记账方向相反：
-                    借出：少还 → 借出坏账（我的损失）；多还 → 借出利息（我的收益）
-                    借入：还不齐 → 借入未还（我的收益）；还多了 → 借入利息（我的损失）
+                ★ 未结清人员的两个操作 ★
+                  手动结清：把差额记为坏账 / 利息（原有逻辑）
+                  借款收回 / 归还：打开记账面板，预填未结清金额、人员和默认账户
+                ★ 已结清人员不显示任何操作 ★
+                  折叠起来的已结清条目也不包 swipe，避免对已平账的账再记一笔。
               -->
-              <text
-                v-if="!g.settled"
-                class="settle-btn"
-                :style="{ borderColor: accentColor, color: accentColor }"
-                @click.stop="onSettle(g)"
-              >手动结清</text>
+              <view v-if="!g.settled" class="person-actions">
+                <text
+                  class="settle-btn"
+                  :style="{ borderColor: accentColor, color: accentColor }"
+                  @click.stop="onSettle(g)"
+                >手动结清</text>
+                <text
+                  class="quick-back-btn"
+                  :style="{ backgroundColor: accentColor }"
+                  @click.stop="openBackPanelFor(g)"
+                >{{ isIncome ? '借款归还' : '借款收回' }}</text>
+              </view>
             </view>
           </view>
 
@@ -208,9 +194,14 @@
               </view>
 
               <view v-else class="episode-txns">
-                <view
+                <wd-swipe-action
                   v-for="t in episodeTxns(ep)"
                   :key="t.id"
+                  v-model="swipeStates[t.id]"
+                  :disabled="ep.settled"
+                  class="loan-txn-swipe"
+                >
+                <view
                   class="txn-item"
                   @click="goTxnDetail(t.id)"
                 >
@@ -273,6 +264,15 @@
                   </view>
                 </view>
 
+                  <template #right>
+                    <TxnSwipeActions
+                      :show-tag="false"
+                      @edit="onSwipeEdit(t)"
+                      @delete="onSwipeDelete(t)"
+                    />
+                  </template>
+                </wd-swipe-action>
+
                 <!--
                   展开后的已结清段给一个「收起」入口
                   只有「未结清 tab 里手动展开过的段」会给（见 buildLoanEpisodeView），
@@ -299,6 +299,7 @@
     <!-- 快捷记一笔：借款收回 / 借款归还 -->
     <TxnPanel
       v-model="showPanel"
+      :editing="panelEditing"
       :preset="panelPreset"
       @saved="onPanelSaved"
     />
@@ -351,7 +352,7 @@
  *   这一页如果自己再拼一份，同一笔账换个页面标签顺序就变了。
  *   所以这里只做两件事：加载标签表建 tagMap、把 buildTxnBadges 的结果渲染成胶囊。
  */
-import { ref, reactive, computed, onUnmounted } from 'vue'
+import { ref, reactive, computed, onMounted, onUnmounted } from 'vue'
 import { onLoad, onShow, onBackPress } from '@dcloudio/uni-app'
 import PageNav from '@/components/PageNav.vue'
 import HeaderAction from '@/components/HeaderAction.vue'
@@ -362,20 +363,23 @@ import UpdateDialog from '@/components/UpdateDialog.vue'
 import DetailSummaryIcon from '@/components/DetailSummaryIcon.vue'
 import TxnPanel from '@/components/TxnPanel.vue'
 import TxnIcon from '@/components/TxnIcon.vue'
+import TxnSwipeActions from '@/components/TxnSwipeActions.vue'
 import { useSettingStore } from '@/stores/setting.js'
 import {
   LOAN_DIRECTIONS, listLoanGroups, settleLoanPerson, buildLoanEpisodeView,
   isLoanPrincipalCategory, loanAdjustmentText
 } from '@/api/loan.js'
+import { deleteTransaction } from '@/api/transaction.js'
 import { ensurePresetCategories } from '@/api/category.js'
 import { listTags } from '@/api/tag.js'
 import { buildTxnBadges } from '@/utils/txnBadges.js'
 import { handleBackPress } from '@/utils/layerStack.js'
+import { bindSwipeAutoClose, closeOpenSwipes } from '@/utils/swipeState.js'
 import { alertDialog, confirmDialog } from '@/utils/dialog.js'
 import { formatTime, shortDateWithYear } from '@/utils/date.js'
 
 export default {
-  components: { PageNav, HeaderAction, MoneyText, EmptyState, AppDialog, UpdateDialog, DetailSummaryIcon, TxnPanel, TxnIcon },
+  components: { PageNav, HeaderAction, MoneyText, EmptyState, AppDialog, UpdateDialog, DetailSummaryIcon, TxnPanel, TxnIcon, TxnSwipeActions },
   setup() {
     const settingStore = useSettingStore()
 
@@ -385,6 +389,26 @@ export default {
     /** 右上角快捷记账面板 */
     const showPanel = ref(false)
     const panelPreset = ref(null)
+    /** 右滑编辑时传已有流水，与 panelPreset 二选一 */
+    const panelEditing = ref(null)
+    /** 每笔流水的右滑状态；只有未结清段会响应 */
+    const swipeStates = reactive({})
+
+    /*
+     * 点击页面任意位置都收起右滑。
+     * 用 document 捕获阶段监听，连 @click.stop 的按钮也能覆盖；
+     * 0ms 延迟让按钮自己的点击逻辑先跑完，再统一收起。
+     */
+    let swipeAutoCloseUnreg = null
+    onMounted(() => {
+      swipeAutoCloseUnreg = bindSwipeAutoClose(swipeStates)
+    })
+    onUnmounted(() => {
+      if (swipeAutoCloseUnreg) {
+        swipeAutoCloseUnreg()
+        swipeAutoCloseUnreg = null
+      }
+    })
 
     /** 'open' 未结清 / 'settled' 已结清 */
     const status = ref('open')
@@ -786,7 +810,7 @@ export default {
      *   原来 3 段可能变成 2 段。旧 key 留着不会报错，
      *   但下次这个人又长出第 3 段时，会莫名其妙地保持「上次展开过」的状态，
      *   用户没法解释为什么这一段的默认行为和别人不一样。
-     *   做法和本页别处清理 swipeStates 一样：只留当前数据里还活着的 key。
+     *   做法和清理折叠 key 一致：只留当前数据里还活着的 key。
      */
       function pruneEpisodeStates(list) {
       const alive = new Set()
@@ -868,7 +892,7 @@ export default {
 
         groups.value = status.value === 'open' ? open : settled
         /*
-         * 刷新后清理失效的折叠 key（做法与别处清理 swipeStates 一致）。
+         * 刷新后清理失效的折叠 key。
          * 必须在 groups.value 赋值之后 —— 它的存活判断依赖刚拿到的分段。
          */
         pruneEpisodeStates(groups.value)
@@ -893,6 +917,7 @@ export default {
      */
     function switchStatus(key) {
       if (status.value === key) return
+      closeOpenSwipes(swipeStates)
       status.value = key
       load()
     }
@@ -966,13 +991,11 @@ export default {
     }
 
     /**
-     * 右上角快捷记账
+     * 打开「借款收回 / 借款归还」面板。
      *
-     * ★ 借出页记「借款收回」，借入页记「借款归还」★
-     *   两者都是反向流水，人员仍需用户在面板里填/选；
-     *   这里只负责把类型和分类预置好，省掉从分类树里翻半天。
+     * @param {object} patch 额外预填：人员 / 金额 / 默认账户
      */
-    async function openBackPanel() {
+    async function openBackPanelWith(patch = {}) {
       if (showPanel.value) return
       try {
         const cats = await ensurePresetCategories()
@@ -981,8 +1004,9 @@ export default {
         panelPreset.value = {
           type: isIncome.value ? 'expense' : 'income',
           category_id: categoryId,
-          note: ''
+          ...patch
         }
+        panelEditing.value = null
         showPanel.value = true
       } catch (e) {
         alertDialog({
@@ -992,9 +1016,66 @@ export default {
       }
     }
 
+    /**
+     * 右上角快捷记账
+     *
+     * ★ 借出页记「借款收回」，借入页记「借款归还」★
+     *   两者都是反向流水，人员仍需用户在面板里填/选；
+     *   这里只负责把类型和分类预置好，省掉从分类树里翻半天。
+     */
+    function openBackPanel() {
+      return openBackPanelWith({ note: '' })
+    }
+
+    /** 未结清人员的「借款收回 / 归还」：金额 / 人员 / 默认账户都预填好 */
+    function openBackPanelFor(g) {
+      if (!g || g.settled) return
+      const amount = Math.abs(Number(g.balance) || 0)
+      if (!amount) return
+      return openBackPanelWith({
+        note: g.person,
+        amount_cents: amount,
+        account_id: settingStore.settings.defaultAccountId || ''
+      })
+    }
+
     /** 面板保存后刷新本页分组 */
     function onPanelSaved() {
+      showPanel.value = false
+      panelEditing.value = null
+      panelPreset.value = null
       load()
+    }
+
+    /** 右滑未结清流水：编辑这笔借入 / 借出 */
+    function onSwipeEdit(t) {
+      if (!t) return
+      swipeStates[t.id] = 'close'
+      panelPreset.value = null
+      panelEditing.value = t
+      showPanel.value = true
+    }
+
+    /** 右滑未结清流水：确认后删除 */
+    async function onSwipeDelete(t) {
+      if (!t) return
+      // 点删除立即收起右滑，再弹确认框
+      swipeStates[t.id] = 'close'
+      const ok = await confirmDialog({
+        title: '删除这笔借入 / 借出流水？',
+        content: '删除后会同步修正账户余额；如果这是本金，结清状态也会重新计算。',
+        confirmText: '删除',
+        danger: true
+      })
+      if (!ok) return
+      try {
+        await deleteTransaction(t.id)
+        uni.$emit('txn:changed')
+        uni.showToast({ title: '已删除', icon: 'success' })
+        await load()
+      } catch (e) {
+        await alertDialog({ title: '删除失败', content: e.message || '请稍后重试' })
+      }
     }
 
     function goBack() {
@@ -1030,8 +1111,13 @@ export default {
       try { uni.$off('txn:changed', onTxnChanged) } catch (e) {}
     })
 
-    // 侧滑返回 / 物理返回键
-    onBackPress(() => handleBackPress())
+    // 侧滑返回 / 物理返回键：弹层优先，没有再收右滑
+    onBackPress(() => {
+      // 弹层优先：同时存在弹层和右滑时，先收最上层弹层
+      if (handleBackPress()) return true
+      if (closeOpenSwipes(swipeStates)) return true
+      return false
+    })
 
     return {
       settingStore, loanType, status, loading, groups, openCount, settledCount, openTotal,
@@ -1047,7 +1133,9 @@ export default {
       badgesOf, isLoanPrincipalCategory,
       // 结清批次分段：episodeViewOf 给出「分段 + 折叠 / 分割标注」的展示规则
       episodeViewOf, episodeTxns, toggleEpisode,
-      showPanel, panelPreset, openBackPanel, onPanelSaved,
+      showPanel, panelPreset, panelEditing, swipeStates,
+      openBackPanel, openBackPanelFor, onPanelSaved,
+      onSwipeEdit, onSwipeDelete,
       switchStatus, onSettle, goBack
     }
   }
@@ -1174,6 +1262,22 @@ export default {
   border-radius: 20rpx;
   overflow: hidden;
   box-shadow: var(--app-shadow);
+}
+
+/* 未结清人员：手动结清 + 借款收回 / 归还并排 */
+.person-actions {
+  display: flex;
+  align-items: center;
+  gap: 10rpx;
+}
+
+.quick-back-btn {
+  font-size: 22rpx;
+  line-height: 1;
+  padding: 7rpx 18rpx;
+  border-radius: 14rpx;
+  color: #ffffff;
+  white-space: nowrap;
 }
 
 /*
@@ -1339,6 +1443,11 @@ export default {
 .episode-txns {
   display: flex;
   flex-direction: column;
+}
+
+/* 未结清流水右滑：背景跟卡片一致，避免滑开时露出透明 */
+.loan-txn-swipe {
+  background-color: var(--app-card);
 }
 
 /*

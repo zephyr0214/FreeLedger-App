@@ -76,6 +76,11 @@ console.log('=== 预算结转已删除：不再提供结转计算 ===')
   check('api/stats.js 不再有结转查询函数', /function totalBudgetCarryover|function totalBudgetMonthlyAvailability/.test(statsNoCmt), false)
   check('预算页没有结转勾选框', /未用完的预算结转到下一月/.test(budgetPage), false)
   check('预算页没有 toggleRollover', /toggleRollover/.test(budgetPage), false)
+  check(
+    '删除月预算会级联删除所有子预算',
+    /row\.scope === SCOPE_TOTAL[\s\S]{0,400}?SELECT id FROM budget WHERE scope/.test(budgetNoCmt),
+    true
+  )
 }
 
 /* ======================================== 2. 多类别子预算的「已用」口径 */
@@ -341,8 +346,8 @@ console.log('=== 页面：月预算 / 子预算 / 结转勾选 ===')
 {
   const budgetPage = read('pages/settings/budget.vue')
 
-  check('文案用「月预算」', /<text class="card-title">月预算<\/text>/.test(budgetPage), true)
-  check('文案用「子预算」', /<text class="card-title">子预算<\/text>/.test(budgetPage), true)
+  check('文案用「月预算」', /<text class="section-title">月预算<\/text>/.test(budgetPage), true)
+  check('文案用「子预算」', /<text class="section-title">子预算<\/text>/.test(budgetPage), true)
   check('不再出现「总预算」标题', /class="card-title">总预算</.test(budgetPage), false)
   check('不再出现「分类预算」标题', /class="card-title">分类预算</.test(budgetPage), false)
   check(
@@ -350,11 +355,9 @@ console.log('=== 页面：月预算 / 子预算 / 结转勾选 ===')
     /未用完的预算结转到下一月/.test(budgetPage),
     false
   )
-  check(
-    '未设月预算时隐藏子预算卡（v-if="allocation.hasTotal"）',
-    /v-if="allocation\.hasTotal"[\s\S]{0,200}card-title">子预算/.test(budgetPage),
-    true
-  )
+  check('没有预算时显示空态占位', /<EmptyState[\s\S]{0,400}?还没有预算/.test(budgetPage), true)
+  check('删除了「已分配子预算」组件', /已分配子预算/.test(budgetPage), false)
+  check('预算条目不再铺灰色底', /\.budget-item\s*\{[^}]*var\(--app-card-2\)/.test(budgetPage), false)
   check('子预算编辑器有名称输入', /v-model="editorName"/.test(budgetPage), true)
 
   /*

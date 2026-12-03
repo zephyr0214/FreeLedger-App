@@ -246,7 +246,7 @@
 </template>
 
 <script>
-import { ref, reactive, computed, watch, onMounted } from 'vue'
+import { ref, reactive, computed, watch, onMounted, onUnmounted } from 'vue'
 import PageNav from '@/components/PageNav.vue'
 import EmptyState from '@/components/EmptyState.vue'
 import AppDialog from '@/components/AppDialog.vue'
@@ -264,6 +264,7 @@ import { confirmDialog, alertDialog } from '@/utils/dialog.js'
 import { toDayKey } from '@/utils/date.js'
 import { onBackPress } from '@dcloudio/uni-app'
 import { handleBackPress } from '@/utils/layerStack.js'
+import { bindSwipeAutoClose, closeOpenSwipes } from '@/utils/swipeState.js'
 
 export default {
   components: { PageNav, EmptyState, AppDialog, LineIcon, MoneyText, CyclePanel, UpdateDialog, TxnIcon },
@@ -277,6 +278,22 @@ export default {
     const showPanel = ref(false)
     const editingCycle = ref(null)
     const swipeStates = reactive({})
+
+    /*
+     * 点击页面任意位置都收起右滑。
+     * 用 document 捕获阶段监听，连 @click.stop 的按钮也能覆盖；
+     * 0ms 延迟让按钮自己的点击逻辑先跑完，再统一收起。
+     */
+    let swipeAutoCloseUnreg = null
+    onMounted(() => {
+      swipeAutoCloseUnreg = bindSwipeAutoClose(swipeStates)
+    })
+    onUnmounted(() => {
+      if (swipeAutoCloseUnreg) {
+        swipeAutoCloseUnreg()
+        swipeAutoCloseUnreg = null
+      }
+    })
 
     const primaryColor = computed(() => settingStore.primaryColor)
     const pageStyle = computed(() => settingStore.cssVars)
@@ -379,6 +396,7 @@ export default {
     }
 
     function openEdit(c) {
+      swipeStates[c.id] = 'close'
       editingCycle.value = c
       showPanel.value = true
     }
@@ -392,6 +410,8 @@ export default {
     }
 
     async function onDelete(c) {
+      // 点删除立即收起右滑，再弹确认框
+      swipeStates[c.id] = 'close'
       const ok = await confirmDialog({
         title: `删除周期「${c.name}」？`,
         content: '已记的流水会保留，只是不再按这个周期提醒',
@@ -433,7 +453,12 @@ export default {
     })
 
     // 侧滑返回：周期面板打开时先收起面板，不退出页面
-    onBackPress(() => handleBackPress())
+    onBackPress(() => {
+      // 弹层优先：同时存在弹层和右滑时，先收最上层弹层
+      if (handleBackPress()) return true
+      if (closeOpenSwipes(swipeStates)) return true
+      return false
+    })
 
     return {
       settingStore, cycles, groups, totalCount, showPanel, editingCycle, swipeStates,

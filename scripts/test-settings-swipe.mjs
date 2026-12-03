@@ -140,38 +140,39 @@ console.log('=== B. 子类区不要竖线 ===')
   check('找得到 .children 样式', !!childrenCss, true)
   if (childrenCss) {
     check('.children 没有 border-left', /border-left/.test(childrenCss[1]), false)
-    // 层级靠背景色 + 缩进表达
-    check('.children 用了 card-2 背景', /var\(--app-card-2\)/.test(childrenCss[1]), true)
+    // 子分类区不再铺灰色底，靠缩进与细分隔线表达层级
+    check('.children 不再用灰色底', /var\(--app-card-2\)/.test(childrenCss[1]), false)
+    check('.children 用白卡片背景', /var\(--app-card\)/.test(childrenCss[1]), true)
+    check('.children 左侧缩进 96rpx', /padding:\s*0\s+28rpx\s+0\s+96rpx/.test(childrenCss[1]), true)
   }
 
   // 整页都不能再有 border-left（竖线就是它）
   check('页面里没有 border-left', /border-left/.test(full), false)
 }
 
-console.log('=== C. 编辑弹层里能删除 ===')
+console.log('=== C. 编辑弹层不再放删除（删除统一走右滑） ===')
 
 {
   const tpl = readTemplate(CATEGORY_EDITOR)
   const script = readScript(CATEGORY_EDITOR)
 
-  // 弹层里有「删除这个分类」入口
-  check('弹层里有删除入口', /删除这个分类/.test(tpl), true)
-  check('删除入口绑到 onDelete', /@click="onDelete"/.test(tpl), true)
+  // 删除入口从编辑弹层移除，改由列表右滑触发
+  check('弹层里不再有删除入口', /删除这个分类/.test(tpl), false)
+  check('弹层里不再绑 onDelete', /@click="onDelete"/.test(tpl), false)
+  check('脚本里不再有 canDelete', /canDelete/.test(script), false)
 
-  // 只在编辑已有分类时显示（canDelete 非空）
-  check('删除入口有 canDelete 条件', /v-if="canDelete"/.test(tpl), true)
+  // 分类页仍然保留右滑删除
+  const catTpl = readTemplate(CATEGORY)
+  check('分类页仍有右滑删除', /swipe-delete[\s\S]{0,200}?@click\.stop="onDelete/.test(catTpl), true)
+  check('分类管理页复用编辑组件', /<CategoryEditorSheet/.test(catTpl), true)
 
-  /*
-   * ★ 固定分类不显示删除入口 ★
-   *   判定范围是「系统预置分类」（含借出 / 借入 / 对账支出 / 对账收入）。
-   *   现在编辑弹层是独立组件 CategoryEditorSheet，页面与记账分类面板共用。
-   */
-  check('删除入口排除了固定分类', /canDelete\s*=\s*computed/.test(script) && /isEditingFixed\.value/.test(script), true)
-  check('有 isEditingFixed 的计算', /isEditingFixed\s*=\s*computed/.test(script), true)
-
-  // onDelete 必须在 return 里（否则模板绑定静默失效）
-  check('onDelete 在 return 里', /onDelete/.test(script.split('return {')[1] || ''), true)
-  check('分类管理页复用编辑组件', /<CategoryEditorSheet/.test(readTemplate(CATEGORY)), true)
+  // 右滑区多个按钮必须横向排（否则「删除」会被排到编辑下面裁掉）
+  const app = readFile('App.vue')
+  check(
+    '全局右滑操作区横向 flex',
+    /\.wd-swipe-action__left,[\s\S]{0,120}?\.wd-swipe-action__right\s*\{[\s\S]{0,120}?display:\s*flex/.test(app),
+    true
+  )
 }
 
 console.log('=== D. 右滑操作区自动收起 ===')
@@ -234,23 +235,35 @@ console.log('=== D. 右滑操作区自动收起 ===')
   check('预算页 removeBudget 里有 closeAllSwipes', /function removeBudget[\s\S]*?closeAllSwipes\(\)/.test(budgetScript), true)
 }
 
-console.log('=== E. 预算页：分类预算行右滑出「修改 / 删除」 ===')
+console.log('=== E. 预算页：月预算 / 子预算右滑出「编辑 / 删除」 ===')
 
 {
   const tpl = readTemplate(BUDGET)
   const script = readScript(BUDGET)
 
   check('用了 wd-swipe-action', /<wd-swipe-action/.test(tpl), true)
-  check('右滑区有「修改」', /swipe-action-text">修改</.test(tpl), true)
+  check('子预算右滑区有「编辑」', /swipe-action-text">编辑</.test(tpl), true)
   check('右滑区有「删除」', /swipe-action-text">删除</.test(tpl), true)
-  check('修改绑到 editCategoryBudget', /@click\.stop="editCategoryBudget\(b\)"/.test(tpl), true)
+  check('编辑绑到 editCategoryBudget', /@click\.stop="editCategoryBudget\(b\)"/.test(tpl), true)
   check('删除绑到 removeBudget', /@click\.stop="removeBudget\(b\)"/.test(tpl), true)
+  // 月预算也可以右滑编辑 / 删除；未设置时显示占位页与设置按钮
+  check(
+    '月预算也包了 wd-swipe-action',
+    /<wd-swipe-action[\s\S]{0,160}?swipeStates\[totalBudget\.id\]/.test(tpl),
+    true
+  )
+  check('月预算右滑编辑绑定 editTotalBudget', /@click\.stop="editTotalBudget"/.test(tpl), true)
+  check('月预算右滑删除绑定 removeBudget', /removeBudget\(totalBudget\)/.test(tpl), true)
+  check('已设置时不再显示「修改」文字', /totalBudget \? '修改'/.test(tpl), false)
+  check('未设置时显示空态并保留设置按钮', /<EmptyState[\s\S]{0,400}?action-text="设置月预算"/.test(tpl), true)
+  check('没有预算时整页只显示占位', /v-if="!totalBudget"[\s\S]{0,200}?还没有预算/.test(tpl), true)
   // 点整行仍然进详情页
   check('点整行仍然进详情页', /@click="goBudgetDetail\(b\)"/.test(tpl), true)
 
   // 行内的「修改 / 删除」文字按钮要撤掉（换成右滑了）
   check('不再有行内修改按钮', /cat-budget-edit/.test(tpl), false)
   check('不再有行内删除按钮', /cat-budget-del/.test(tpl), false)
+  check('编辑弹层不再有删除预算入口', /onDeleteFromEditor/.test(script), false)
 
   check('预算页有 swipeStates', /const swipeStates = reactive\(\{\}\)/.test(script), true)
   check(
@@ -286,15 +299,104 @@ console.log('=== 模板真的能编译 ===')
   check('分类页模板里有 swipe-delete 类', /swipe-delete/.test(code1), true)
   // 插槽里的 @click.stop 会被编译成 onClick: _withModifiers(...)
   check('分类页模板里右滑按钮的 click 带了 stop', /_withModifiers/.test(code1), true)
-  // 弹层里的删除入口在独立编辑组件的产物里
-  check('编辑组件模板里有「删除这个分类」', /"删除这个分类"/.test(compile(CATEGORY_EDITOR)), true)
+  // 删除入口已从编辑弹层移除，统一走列表右滑
+  check('编辑组件模板里不再有删除入口', /"删除这个分类"/.test(compile(CATEGORY_EDITOR)), false)
 
   const code2 = compile(BUDGET)
   check('预算页模板编译产物非空', code2.length > 0, true)
-  check('预算页模板里有右滑的「修改」', /"修改"/.test(code2), true)
+  check('预算页模板里有右滑的「编辑」', /"编辑"/.test(code2), true)
   check('预算页模板里有右滑的「删除」', /"删除"/.test(code2), true)
   check('预算页模板里有 swipe-edit 类', /swipe-edit/.test(code2), true)
   check('预算页模板里有 swipe-delete 类', /swipe-delete/.test(code2), true)
+}
+
+console.log('=== F. 其余管理页：右滑统一编辑 / 删除，编辑弹层不再重复删除 ===')
+
+{
+  const tagEditor = readTemplate('components/TagEditorSheet.vue')
+  const cyclePanel = readTemplate('components/CyclePanel.vue')
+  const reimburse = readFile('pages/loan/reimburse.vue')
+  const manage = readFile('pages/loan/manage.vue')
+
+  check('标签编辑弹层不再有删除入口', /删除这个标签/.test(tagEditor), false)
+  check('周期编辑面板不再有删除按钮', /panel-delete|@click="onDelete"/.test(cyclePanel), false)
+
+  check('待报销右滑有编辑', /onSwipeEdit/.test(reimburse), true)
+  check('待报销右滑有删除', /onSwipeDelete/.test(reimburse), true)
+  check('待报销编辑复用记账面板', /<TxnPanel/.test(reimburse), true)
+  check('待报销删除有二次确认', /删除这笔待报销流水/.test(reimburse), true)
+
+  check('借出借入组头不再右滑', /class="person-swipe"/.test(manage), false)
+  check(
+    '手动结清按钮右侧有收回 / 归还按钮',
+    /person-actions[\s\S]{0,500}?class="settle-btn"[\s\S]{0,500}?class="quick-back-btn"/.test(manage),
+    true
+  )
+  check('收回 / 归还按钮只在未结清时显示', /v-if="!g\.settled" class="person-actions"/.test(manage), true)
+  check('按钮打开快捷收回 / 归还', /openBackPanelFor\(g\)/.test(manage), true)
+  check('未结清流水支持右滑编辑 / 删除', /onSwipeEdit/.test(manage) && /onSwipeDelete/.test(manage), true)
+  check('已结清段禁用流水右滑', /:disabled="ep\.settled"/.test(manage), true)
+  check('未结清流水复用 TxnSwipeActions（不显示标签）', /<TxnSwipeActions[\s\S]{0,120}?:show-tag="false"/.test(manage), true)
+  check('快捷面板预填未结清金额', /amount_cents:\s*amount/.test(manage), true)
+  check('快捷面板预填默认账户', /defaultAccountId/.test(manage), true)
+}
+
+console.log('=== G. 详情页流水右滑 / 右滑状态返回优先收起 ===')
+
+{
+  const recent = readFile('components/RecentTxnList.vue')
+  check('详情页流水接入 TxnSwipeActions', /<TxnSwipeActions/.test(recent), true)
+  check('详情页流水右滑编辑', /onSwipeEdit/.test(recent) && /<TxnPanel/.test(recent), true)
+  check('详情页流水右滑标签', /onSwipeTag/.test(recent), true)
+  check('详情页流水右滑删除', /onSwipeDelete/.test(recent) && /deleteTransaction\(/.test(recent), true)
+  check('详情页组件自己登记右滑弹层栈', /'recentTxnSwipe'/.test(recent), true)
+
+  const swipeUtil = readFile('utils/swipeState.js')
+  check('有统一的收起右滑工具', /export function closeOpenSwipes/.test(swipeUtil), true)
+  check('有页面点击自动收起右滑的工具', /export function bindSwipeAutoClose/.test(swipeUtil), true)
+  check('自动收起监听捕获阶段', /addEventListener\('click', onClick, true\)/.test(swipeUtil), true)
+  check(
+    '自动收起延后到 0ms，避免抢在按钮 click 前卸载',
+    /setTimeout\(\(\) => \{[\s\S]{0,80}?closeOpenSwipes\(states\)/.test(swipeUtil),
+    true
+  )
+
+  const swipePages = [
+    'pages/index/index.vue',
+    'pages/txn/list.vue',
+    'pages/settings/category.vue',
+    'pages/settings/budget.vue',
+    'pages/settings/tag.vue',
+    'pages/settings/cycle.vue',
+    'pages/loan/reimburse.vue',
+    'pages/loan/manage.vue',
+    'pages/account/index.vue'
+  ]
+  for (const rel of swipePages) {
+    const src = readFile(rel)
+    check(
+      `${rel} 返回时弹层优先于右滑`,
+      /onBackPress\(\(\) => \{[\s\S]{0,240}?if \(handleBackPress\(\)\) return true[\s\S]{0,240}?if \(closeOpenSwipes\(swipeStates\)\) return true/.test(src),
+      true
+    )
+    check(`${rel} 点击页面任意位置自动收起右滑`, /bindSwipeAutoClose\(swipeStates\)/.test(src), true)
+  }
+  check(
+    '详情页组件点击页面任意位置自动收起右滑',
+    /bindSwipeAutoClose\(swipeStates\)/.test(recent),
+    true
+  )
+
+  const home = readFile('pages/index/index.vue')
+  check('首页概览预算不再用灰色底', /\.ov-budgets\s*\{[^}]*var\(--app-card-2\)/.test(home), false)
+
+  // 防止再出现「调用了没定义的 closeSwipe」导致右滑按钮点了没反应
+  const tagPage = readFile('pages/settings/tag.vue')
+  check('标签页右滑动作直接写 close', /swipeStates\[tag\.id\] = 'close'/.test(tagPage), true)
+  check('标签页没有未定义的 closeSwipe 调用', /closeSwipe\(/.test(tagPage), false)
+  const cyclePage = readFile('pages/settings/cycle.vue')
+  check('周期页右滑动作直接写 close', /swipeStates\[c\.id\] = 'close'/.test(cyclePage), true)
+  check('周期页没有未定义的 closeSwipe 调用', /closeSwipe\(/.test(cyclePage), false)
 }
 
 console.log(`\n=== 结果: ${pass} 通过 / ${fail} 失败 ===`)

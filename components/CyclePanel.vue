@@ -8,15 +8,10 @@
     @close="onClose"
   >
     <view class="panel">
-      <!-- 顶栏：类型切换居中，编辑时左上角放删除，取消放右上角（红色） -->
+      <!-- 顶栏：类型切换居中，取消放右上角（红色）；编辑 / 删除走周期列表右滑 -->
       <view class="panel-head">
         <view class="panel-head-left">
-          <!-- 编辑时左上角删除：用文字而非 LineIcon —— LineIcon 是 SVG data URI，
-              传 var(--app-danger) 会被兜底成灰色（SVG 拿不到 CSS 变量） -->
-          <view v-if="editing" class="panel-delete" @click="onDelete">
-            <text class="panel-delete-text">删除</text>
-          </view>
-          <view v-else class="panel-head-spacer" />
+          <view class="panel-head-spacer" />
         </view>
         <!-- 编辑时不显示类型切换 tab（支出/收入/转账只在新建时可选），
              居中展示当前类型名作为标题 -->
@@ -319,7 +314,7 @@ import { useSettingStore } from '@/stores/setting.js'
 import { useAccountStore } from '@/stores/account.js'
 import { listCategories, isSystemPresetName } from '@/api/category.js'
 import { listTags } from '@/api/tag.js'
-import { createCycle, updateCycle, deleteCycle, occursOnDay, recordCycleForDay, skipCycleDay } from '@/api/cycle.js'
+import { createCycle, updateCycle, occursOnDay, recordCycleForDay, skipCycleDay } from '@/api/cycle.js'
 import { SUPPORTED_CURRENCIES, BASE_SYMBOL, getCurrencyMeta } from '@/utils/currency.js'
 import { fetchLatestRates } from '@/api/exchangeRate.js'
 import { evaluateAmount } from '@/utils/money.js'
@@ -1098,27 +1093,6 @@ export default {
       visible.value = false
     }
 
-    /** 编辑时左上角删除：软删除周期（保留已记流水） */
-    async function onDelete() {
-      if (!props.editing) return
-      const c = props.editing
-      const ok = await confirmDialog({
-        title: '删除这个周期？',
-        content: '已记的流水会保留，只是不再按这个周期提醒',
-        confirmText: '删除',
-        danger: true
-      })
-      if (!ok) return
-      try {
-        await deleteCycle(c.id)
-        uni.showToast({ title: '已删除', icon: 'success' })
-        emit('saved')
-        visible.value = false
-      } catch (e) {
-        await alertDialog({ title: '删除失败', content: e.message })
-      }
-    }
-
     /*
      * ★ 这里原来有 hideTabBar / showTabBar，已经删掉 ★
      *   底栏换成自绘悬浮组件（AppTabBar）后，原生 tabBar 是被
@@ -1248,7 +1222,7 @@ export default {
       openWeekdayPicker, openDayPicker,
       onAccountPicked, onToAccountPicked, onRecurrencePicked,
       onWeekdayPicked, onDayPicked,
-      onFinish, onClose, onDelete
+      onFinish, onClose
     }
   }
 }
@@ -1277,20 +1251,6 @@ export default {
   flex-shrink: 0;
   display: flex;
   align-items: center;
-}
-
-.panel-delete {
-  min-width: 60rpx;
-  height: 60rpx;
-  display: flex;
-  align-items: center;
-  justify-content: flex-start;
-}
-
-.panel-delete-text {
-  font-size: 26rpx;
-  color: var(--app-danger);
-  font-weight: 500;
 }
 
 .panel-cancel {

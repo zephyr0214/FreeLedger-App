@@ -200,8 +200,23 @@ export async function updateBudget(id, patch) {
   return getBudget(id)
 }
 
+/**
+ * 删除预算。
+ *
+ * ★ 删月预算要连子预算一起删（用户要求）★
+ *   子预算是从月预算里分配出去的额度，月预算没了它们就失去统计口径；
+ *   留着只会在页面上显示成一组没有归属的条，或者被误认为还能单独生效。
+ *   同一条事务里先删所有 scope='category' 的子预算，再删月预算本身。
+ */
 export async function deleteBudget(id) {
-  await transaction(async () => hardDeleteBudget(id))
+  await transaction(async () => {
+    const row = await queryOne('SELECT scope FROM budget WHERE id = ?', [id])
+    if (row && row.scope === SCOPE_TOTAL) {
+      const subs = await query('SELECT id FROM budget WHERE scope = ?', [SCOPE_CATEGORY])
+      for (const sub of subs) await hardDeleteBudget(sub.id)
+    }
+    await hardDeleteBudget(id)
+  })
   return true
 }
 

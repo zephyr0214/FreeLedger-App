@@ -41,10 +41,6 @@
           </view>
         </view>
       </view>
-
-      <view v-if="isEditing" class="editor-danger">
-        <text class="danger-link" @click="onDelete">删除这个标签</text>
-      </view>
     </view>
   </wd-popup>
 </template>
@@ -62,9 +58,9 @@
  *   保存成功后由外层重新拉 listTags，当前面板立刻出现新标签。
  */
 import { computed, reactive, watch, onUnmounted } from 'vue'
-import { createTag, updateTag, deleteTag } from '@/api/tag.js'
+import { createTag, updateTag } from '@/api/tag.js'
 import { COLOR_PALETTE, DEFAULT_COLOR } from '@/utils/colorPalette.js'
-import { confirmDialog, alertDialog } from '@/utils/dialog.js'
+import { alertDialog } from '@/utils/dialog.js'
 import { pushLayer } from '@/utils/layerStack.js'
 
 export default {
@@ -76,7 +72,7 @@ export default {
     /** 弹层层级：要能盖在标签选择面板之上 */
     zIndex: { type: Number, default: 800 }
   },
-  emits: ['update:modelValue', 'saved', 'deleted'],
+  emits: ['update:modelValue', 'saved'],
   setup(props, { emit }) {
     const colors = COLOR_PALETTE
 
@@ -119,25 +115,6 @@ export default {
       }
     }
 
-    async function onDelete() {
-      if (!isEditing.value) return
-      const ok = await confirmDialog({
-        title: `删除标签「${props.tag.name}」？`,
-        content: '相关交易不会被删除，只是取消标签关联',
-        confirmText: '删除',
-        danger: true
-      })
-      if (!ok) return
-      try {
-        await deleteTag(props.tag.id)
-        close()
-        emit('deleted', props.tag)
-        uni.showToast({ title: '已删除', icon: 'success' })
-      } catch (e) {
-        await alertDialog({ title: '删除失败', content: e.message })
-      }
-    }
-
     let unregisterLayer = null
 
     watch(
@@ -166,7 +143,7 @@ export default {
 
     return {
       visible, colors, form, isEditing,
-      close, onSave, onDelete
+      close, onSave
     }
   }
 }
@@ -238,18 +215,6 @@ export default {
 .editor-placeholder {
   font-size: 28rpx;
   color: var(--app-text-3);
-}
-
-.editor-danger {
-  text-align: center;
-  padding: 24rpx 0 40rpx;
-  border-top: 1rpx solid var(--app-line);
-  margin-top: 8rpx;
-}
-
-.danger-link {
-  font-size: 26rpx;
-  color: var(--app-danger);
 }
 
 .color-grid {

@@ -70,11 +70,6 @@
           <text class="editor-hint editor-hint-right">子分类颜色跟随父级「{{ parentName }}」</text>
         </view>
       </view>
-
-      <!-- 删除入口：只在编辑已有分类、且不是系统固定分类时显示 -->
-      <view v-if="canDelete" class="editor-danger">
-        <text class="danger-link" @click="onDelete">删除这个分类</text>
-      </view>
     </view>
   </wd-popup>
 </template>
@@ -100,12 +95,12 @@
 import { computed, reactive, watch, onUnmounted } from 'vue'
 import CategoryGlyph from '@/components/CategoryGlyph.vue'
 import {
-  createCategory, updateCategory, deleteCategory, isFixedCategory
+  createCategory, updateCategory, isFixedCategory
 } from '@/api/category.js'
 import { FALLBACK_EMOJI_CODE, categoryIconCode, emojiLabel } from '@/utils/emoji.js'
 import { COLOR_PALETTE, DEFAULT_COLOR } from '@/utils/colorPalette.js'
 import { syncCategoryIconCache } from '@/api/iconCache.js'
-import { confirmDialog, alertDialog } from '@/utils/dialog.js'
+import { alertDialog } from '@/utils/dialog.js'
 import { pushLayer } from '@/utils/layerStack.js'
 
 export default {
@@ -122,7 +117,7 @@ export default {
     /** 弹层层级：要在分类选择面板之上 */
     zIndex: { type: Number, default: 800 }
   },
-  emits: ['update:modelValue', 'saved', 'deleted'],
+  emits: ['update:modelValue', 'saved'],
   setup(props, { emit }) {
     const colors = COLOR_PALETTE
 
@@ -140,7 +135,6 @@ export default {
 
     const isEditing = computed(() => !!props.category)
     const isEditingFixed = computed(() => isEditing.value && isFixedCategory(props.category))
-    const canDelete = computed(() => isEditing.value && !isEditingFixed.value)
 
     const currentIconLabel = computed(() => emojiLabel(form.icon) || '选择图标')
 
@@ -231,37 +225,13 @@ export default {
       }
     }
 
-    /** 分类改名/删除会影响统计页的分类名与恩格尔卡片 */
+    /** 分类改名会影响统计页的分类名与恩格尔卡片 */
     function notifyCategoryChanged() {
       try {
         if (typeof uni !== 'undefined' && typeof uni.$emit === 'function') {
           uni.$emit('category:changed')
         }
       } catch (e) {}
-    }
-
-    async function onDelete() {
-      if (!canDelete.value) return
-      const cat = props.category
-      const isChild = !!cat.parent_id
-      const ok = await confirmDialog({
-        title: `删除「${cat.name}」？`,
-        content: isChild
-          ? '该分类下的交易会变成「无分类」，交易记录本身不会删除'
-          : '该分类及其子分类下的交易会变成「无分类」，交易记录本身不会删除',
-        confirmText: '删除',
-        danger: true
-      })
-      if (!ok) return
-      try {
-        await deleteCategory(cat.id)
-        close()
-        emit('deleted', cat)
-        notifyCategoryChanged()
-        uni.showToast({ title: '已删除', icon: 'success' })
-      } catch (e) {
-        await alertDialog({ title: '无法删除', content: e.message })
-      }
     }
 
     /*
@@ -312,8 +282,8 @@ export default {
 
     return {
       colors, visible, form, currentIconLabel,
-      parentName, isEditingFixed, editorTitle, canDelete,
-      close, openIconPicker, onSave, onDelete
+      parentName, isEditingFixed, editorTitle,
+      close, openIconPicker, onSave
     }
   }
 }
@@ -434,18 +404,6 @@ export default {
   flex: 1;
   min-width: 0;
   text-align: right;
-}
-
-.editor-danger {
-  text-align: center;
-  padding: 24rpx 0 40rpx;
-  border-top: 1rpx solid var(--app-line);
-  margin-top: 8rpx;
-}
-
-.danger-link {
-  font-size: 26rpx;
-  color: var(--app-danger);
 }
 
 .color-grid {

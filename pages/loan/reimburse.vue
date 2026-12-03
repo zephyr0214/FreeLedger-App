@@ -95,6 +95,7 @@
               v-for="t in g.list"
               :key="t.id"
               v-model="swipeStates[t.id]"
+              :disabled="selectMode"
               class="txn-swipe"
             >
               <!--
@@ -156,8 +157,14 @@
               </view>
 
               <template #right>
+                <view class="swipe-edit" @click.stop="onSwipeEdit(t)">
+                  <text class="swipe-action-text">编辑</text>
+                </view>
                 <view class="swipe-do" :style="{ backgroundColor: primaryColor }" @click.stop="onSwipeReimburse(t)">
                   <text class="swipe-action-text">报销</text>
+                </view>
+                <view class="swipe-delete" style="background-color: var(--app-danger)" @click.stop="onSwipeDelete(t)">
+                  <text class="swipe-action-text">删除</text>
                 </view>
               </template>
             </wd-swipe-action>
@@ -476,6 +483,13 @@
       @picked="onAccountPicked"
     />
 
+    <!-- 待报销流水的编辑面板（右滑「编辑」打开） -->
+    <TxnPanel
+      v-model="showTxnPanel"
+      :editing="editingTxn"
+      @saved="onTxnPanelSaved"
+    />
+
     <!-- 全局弹窗宿主 -->
     <AppDialog />
 
@@ -518,7 +532,7 @@
  *   三处明细都要加：待报销 tab 的流水行、报销单里的派生流水行、
  *   报销单里被报销的原流水行 —— 用户说的是「所有」。
  */
-import { ref, computed, reactive, watch, onUnmounted } from 'vue'
+import { ref, computed, reactive, watch, onMounted, onUnmounted } from 'vue'
 import { onLoad, onShow, onBackPress } from '@dcloudio/uni-app'
 import PageNav from '@/components/PageNav.vue'
 import MoneyText from '@/components/MoneyText.vue'
@@ -529,13 +543,16 @@ import NumberKeyboard from '@/components/NumberKeyboard.vue'
 import UpdateDialog from '@/components/UpdateDialog.vue'
 import DetailSummaryIcon from '@/components/DetailSummaryIcon.vue'
 import TxnIcon from '@/components/TxnIcon.vue'
+import TxnPanel from '@/components/TxnPanel.vue'
 import { useSettingStore } from '@/stores/setting.js'
 import { useAccountStore } from '@/stores/account.js'
+import { useTransactionStore } from '@/stores/transaction.js'
 import { listReimburseTxns, listReimburseBatches, getReimburseSummary, reimburseTxns, voidReimburseBatch } from '@/api/reimburse.js'
 import { isSettlementAdjustmentName } from '@/api/txnFilter.js'
 import { listTags } from '@/api/tag.js'
 import { buildTxnBadges } from '@/utils/txnBadges.js'
 import { handleBackPress, pushLayer } from '@/utils/layerStack.js'
+import { bindSwipeAutoClose, closeOpenSwipes } from '@/utils/swipeState.js'
 import { alertDialog, confirmDialog } from '@/utils/dialog.js'
 import { formatDayHeader, formatTime, toDayKey, shortDateWithYear } from '@/utils/date.js'
 import { formatWanYuan, evaluateAmount } from '@/utils/money.js'
@@ -545,10 +562,11 @@ import { createRowPressController } from '@/utils/rowPress.js'
 const ACCENT_COLOR = '#FF8F1F'
 
 export default {
-  components: { AccountPickerSheet, NumberKeyboard, PageNav, MoneyText, EmptyState, AppDialog, UpdateDialog, DetailSummaryIcon, TxnIcon },
+  components: { AccountPickerSheet, NumberKeyboard, PageNav, MoneyText, EmptyState, AppDialog, UpdateDialog, DetailSummaryIcon, TxnIcon, TxnPanel },
   setup() {
     const settingStore = useSettingStore()
     const accountStore = useAccountStore()
+    const txnStore = useTransactionStore()
 
     /** 'pending' 待报销 / 'done' 已报销（按报销单） */
     const status = ref('pending')
@@ -562,6 +580,22 @@ export default {
     /** 右滑展开状态（每行一个） */
     const swipeStates = reactive({})
 
+    /*
+     * 点击页面任意位置都收起右滑。
+     * 用 document 捕获阶段监听，连 @click.stop 的按钮也能覆盖；
+     * 0ms 延迟让按钮自己的点击逻辑先跑完，再统一收起。
+     */
+    let swipeAutoCloseUnreg = null
+    onMounted(() => {
+      swipeAutoCloseUnreg = bindSwipeAutoClose(swipeStates)
+    })
+    onUnmounted(() => {
+      if (swipeAutoCloseUnreg) {
+        swipeAutoCloseUnreg()
+        swipeAutoCloseUnreg = null
+      }
+    })
+
     /* ------------------------------------------------------ 多选 */
 
     const selectMode = ref(false)
@@ -570,6 +604,9 @@ export default {
     /* ------------------------------------------------------ 报销弹层 */
 
     const showSheet = ref(false)
+    /** 待报销流水的编辑面板（右滑「编辑」打开） */
+    const showTxnPanel = ref(false)
+    const editingTxn = ref(null)
     const showAccountPicker = ref(false)
     const sheet = reactive({
       ids: [],
@@ -1023,6 +1060,42 @@ export default {
       openSheet([t])
     }
 
+    /** 右滑编辑：打开记账面板修改这笔待报销流水 */
+    function onSwipeEdit(t) {
+      if (selectMode.value) return
+      swipeStates[t.id] = 'close'
+      editingTxn.value = t
+      showTxnPanel.value = true
+    }
+
+    /** 右滑删除：确认后删除这笔待报销流水 */
+    async function onSwipeDelete(t) {
+      if (selectMode.value) return
+      // 点删除立即收起右滑，再弹确认框
+      swipeStates[t.id] = 'close'
+      const ok = await confirmDialog({
+        title: '删除这笔待报销流水？',
+        content: '删除后这笔支出不再出现在报销列表里，交易记录会一并移除。',
+        confirmText: '删除',
+        danger: true
+      })
+      if (!ok) return
+      try {
+        await txnStore.remove(t.id)
+        await load()
+        uni.showToast({ title: '已删除', icon: 'success' })
+      } catch (e) {
+        await alertDialog({ title: '删除失败', content: e.message || '请稍后重试' })
+      }
+    }
+
+    /** 记账面板保存后刷新列表 */
+    function onTxnPanelSaved() {
+      showTxnPanel.value = false
+      editingTxn.value = null
+      load()
+    }
+
     function openSheet(list) {
       if (!list || list.length === 0) return
       const originCents = list.reduce((a, t) => a + (Number(t.amount_cents) || 0), 0)
@@ -1230,11 +1303,14 @@ export default {
     })
 
     onBackPress(() => {
+      // 弹层优先：同时存在弹层和右滑时，先收最上层弹层
+      if (handleBackPress()) return true
+      if (closeOpenSwipes(swipeStates)) return true
       if (selectMode.value) {
         exitSelectMode()
         return true
       }
-      return handleBackPress()
+      return false
     })
 
     // 页面离开时清掉手势闸门里可能还挂着的长按计时器
@@ -1246,7 +1322,7 @@ export default {
       settingStore, status, loading, groups, batches, summary, isEmpty,
       pageStyle, primaryColor, accentColor, statusTabs, emptyTitle, emptyDesc,
       swipeStates, selectMode, selectedIds,
-      showSheet, showAccountPicker, sheet, accountName, reimburseAccountList, diffText, diffColor,
+      showSheet, showTxnPanel, editingTxn, showAccountPicker, sheet, accountName, reimburseAccountList, diffText, diffColor,
       amountDisplay, isAmountExpression, amountPreview, originalAmountText,
       // badgesOf：徽标由 utils/txnBadges.js 统一构建（顺序固定），本页只注入主题色与标签表
       badgesOf, txnSub, timeLabel, goTxnDetail, formatTime, yuan, dayTitle, batchDiff, visibleDerived,
@@ -1254,7 +1330,8 @@ export default {
       // 行手势（长按进多选）—— 见 utils/rowPress.js
       onRowTouchStart, onRowTouchMove, onRowTouchEnd, onListScroll,
       onVoidBatch,
-      onBatchReimburse, onSwipeReimburse, openAccountPicker, onAccountPicked,
+      onBatchReimburse, onSwipeReimburse, onSwipeEdit, onSwipeDelete, onTxnPanelSaved,
+      openAccountPicker, onAccountPicked,
       onConfirmReimburse, onKeyboardFinish, goBack
     }
   }
@@ -1492,6 +1569,19 @@ export default {
   align-items: center;
   justify-content: center;
   height: 100%;
+}
+
+.swipe-edit,
+.swipe-delete {
+  width: 120rpx;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  height: 100%;
+}
+
+.swipe-edit {
+  background-color: var(--app-text-3);
 }
 
 .swipe-action-text {

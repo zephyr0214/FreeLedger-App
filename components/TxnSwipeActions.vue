@@ -28,7 +28,7 @@
         <text class="swipe-btn-text">编辑</text>
       </view>
     </view>
-    <view class="swipe-btn" @click.stop="onTag">
+    <view v-if="showTag" class="swipe-btn" @click.stop="onTag">
       <view class="swipe-btn-face swipe-btn-face--tag">
         <text class="swipe-btn-text">标签</text>
       </view>
@@ -44,6 +44,10 @@
 <script>
 export default {
   name: 'TxnSwipeActions',
+  props: {
+    /** 是否显示「标签」按钮（借入借出页只保留编辑 / 删除） */
+    showTag: { type: Boolean, default: true }
+  },
   emits: ['delete', 'edit', 'tag'],
   setup(props, { emit }) {
     /*

@@ -6,7 +6,7 @@
       </template>
     </AppHeader>
 
-    <scroll-view class="page-scroll" scroll-y @scroll="onListScroll">
+    <scroll-view class="page-scroll" scroll-y>
       <!-- 总资产 + 趋势（同一个面板） -->
       <view class="asset-card">
         <!--
@@ -146,40 +146,20 @@
 
         <view class="acc-list">
           <!--
-            长按账户 -> 弹出居中确认框 -> 点「确定」设为默认。
-
-            ★ 为什么从右滑改成点长按 ★
-              用户要求。右滑是「先滑开、再点按钮」两步，还得先知道能滑；
-              长按是列表里更常见的手势，也不用给每行额外留一块操作区，
-              列表本身更干净（每行不再套一层 swipe 组件）。
-
-            ★ 为什么不用平台的 @longpress（本轮修复）★
-              用户反馈：「参考前面修复长按和滑动的方式，修复一下账户页面
-              长按设置默认账户的误触问题」。
-
-              平台的 @longpress 在 App 端判定太松（350ms + 10px），
-              手指按下列表准备往上滑的那一瞬间就会被判成长按 ——
-              于是「滑一下账户列表」变成「弹设默认确认框」。
-              全部交易页 / 报销页踩过同一个坑，修法是 utils/rowPress.js：
-              450ms 才认、移动超 12px 立刻作废、列表滚动中不判定。
-
-              这里直接用同一套闸门，三个页面的手感完全一致，
-              参数要调也只调一个文件。
-
-            ★ 长按松开后平台还会补发一次 tap ★
-              不挡掉就是「弹出确认框的同时跳进详情页」，
-              由闸门的 clickBlocked() 挡掉（见 onAccountTap）。
+            右滑账户行 -> 露出「设为默认」。
+            已经是默认账户的、以及组合账户（本来就不能当默认）不响应右滑。
           -->
-          <view
+          <wd-swipe-action
             v-for="acc in group.accounts"
             :key="acc.id"
-            class="acc-item"
-            @click="onAccountTap(acc)"
-            @touchstart="onRowTouchStart(acc, $event)"
-            @touchmove="onRowTouchMove($event)"
-            @touchend="onRowTouchEnd"
-            @touchcancel="onRowTouchEnd"
+            v-model="swipeStates[acc.id]"
+            :disabled="acc.id === defaultAccountId || acc.isCombo"
+            class="acc-swipe"
           >
+            <view
+              class="acc-item"
+              @click="onAccountTap(acc)"
+            >
             <view class="acc-icon" :style="{ backgroundColor: (acc.color || primaryColor) + '22' }">
               <!--
                 账户图标：预设 key（用 AccountIcon 渲染，
@@ -236,6 +216,17 @@
 
             <text class="acc-arrow">›</text>
           </view>
+
+            <template #right>
+              <view
+                class="swipe-default"
+                :style="{ backgroundColor: primaryColor }"
+                @click.stop="onSetDefaultSwipe(acc)"
+              >
+                <text class="swipe-action-text">设为默认</text>
+              </view>
+            </template>
+          </wd-swipe-action>
         </view>
       </view>
 
@@ -259,8 +250,8 @@
 </template>
 
 <script>
-import { ref, computed, onMounted, onUnmounted } from 'vue'
-import { onShow, onHide } from '@dcloudio/uni-app'
+import { ref, reactive, computed, onMounted, onUnmounted } from 'vue'
+import { onShow, onHide, onBackPress } from '@dcloudio/uni-app'
 import AppHeader from '@/components/AppHeader.vue'
 import MoneyText from '@/components/MoneyText.vue'
 import EmptyState from '@/components/EmptyState.vue'
@@ -278,7 +269,8 @@ import { gotoHomeAndAdd } from '@/utils/tabBar.js'
 import { formatCents } from '@/utils/money.js'
 import { BASE_SYMBOL } from '@/utils/currency.js'
 import { confirmDialog } from '@/utils/dialog.js'
-import { createRowPressController } from '@/utils/rowPress.js'
+import { handleBackPress } from '@/utils/layerStack.js'
+import { bindSwipeAutoClose, closeOpenSwipes } from '@/utils/swipeState.js'
 
 export default {
   components: { AppHeader, MoneyText, EmptyState, SmoothLineChart, HeaderAction, AccountIcon, AppTabBar, AppDialog, UpdateDialog },
@@ -303,6 +295,24 @@ export default {
 
     /** 当前默认账户 id */
     const defaultAccountId = computed(() => settingStore.settings.defaultAccountId || '')
+    /** 每行右滑展开状态（默认账户 / 组合账户禁用） */
+    const swipeStates = reactive({})
+
+    /*
+     * 点击页面任意位置都收起右滑。
+     * 用 document 捕获阶段监听，连 @click.stop 的按钮也能覆盖；
+     * 0ms 延迟让按钮自己的点击逻辑先跑完，再统一收起。
+     */
+    let swipeAutoCloseUnreg = null
+    onMounted(() => {
+      swipeAutoCloseUnreg = bindSwipeAutoClose(swipeStates)
+    })
+    onUnmounted(() => {
+      if (swipeAutoCloseUnreg) {
+        swipeAutoCloseUnreg()
+        swipeAutoCloseUnreg = null
+      }
+    })
 
     /**
      * 折线图的数据点。
@@ -386,60 +396,20 @@ export default {
       gotoHomeAndAdd(settingStore.quickAddHoldAction === 'manual' ? 'manual' : 'ai', uiStore)
     }
 
-    /* ------------------------------------------------ 长按设置默认账户 */
+    /* ------------------------------------------------ 右滑设为默认账户 */
 
     /**
-     * 行手势闸门（长按设默认）—— 见 utils/rowPress.js
+     * 右滑「设为默认」。
      *
-     * ★ 和全部交易页 / 报销页共用同一套判定 ★
-     *   平台的 @longpress 是 350ms + 10px，滑列表时太容易误触；
-     *   这里换成「450ms + 12px + 滚动抑制」的闸门，
-     *   并且长按成立后会屏蔽掉松手补发的那次 click。
-     *
-     * ★ 按下时把账户一起传进去 ★
-     *   闸门在 holdMs 到点时回调，参数是**按下那一刻**的那一行，
-     *   而不是「回调时手指下的一行」—— 后者在列表滚动时可能已经变了。
+     * ★ 先收起右滑，再弹确认框（用户要求）★
+     *   点按钮那一刻右滑按钮就收起，不留在页面上等弹窗结束；
+     *   确认框问清楚「记账时优先使用这个账户」，确定后才写库。
      */
-    const rowPress = createRowPressController({
-      onLongPress: (acc) => { onAccountLongPress(acc) }
-    })
-
-    /** 列表滚动：告知闸门「正在滚，别判长按」 */
-    function onListScroll() {
-      rowPress.onScroll()
-    }
-
-    const onRowTouchStart = (acc, e) => rowPress.onTouchStart(acc, e)
-    const onRowTouchMove = (e) => rowPress.onTouchMove(e)
-    const onRowTouchEnd = () => rowPress.onTouchEnd()
-
-    /**
-     * 长按某一行的账户：弹居中的确认框，问「要不要把它设为默认」。
-     *
-     * ★ 为什么用 confirmDialog，而不是自己搭一个弹层 ★
-     *   用户要的是「中间弹窗 + 取消 / 确定两个按钮」，
-     *   而这正是 utils/dialog.js 的 confirmDialog：
-     *   它统一走 components/AppDialog（居中、自带层级 1000、自带返回键处理），
-     *   和「删除账户」「删除预算」这些确认框是同一套样式。
-     *   自己再拼一个 wd-popup 就是第二套弹窗，层级和返回键都得重做一遍。
-     */
-    async function onAccountLongPress(acc) {
-      // 组合账户不能作为默认账户（它是虚拟账户，不能直接记账），不用问
-      if (acc.isCombo) {
-        uni.showToast({ title: '组合账户不能设为默认', icon: 'none' })
-        return
-      }
-      // 已经是默认账户了，问一遍再提示「已经是了」多此一举
-      if (acc.id === defaultAccountId.value) {
-        uni.showToast({ title: '已经是默认账户了', icon: 'none' })
-        return
-      }
-      // 轻震动一下：给「长按被识别到了」一个即时反馈（和底栏长按记账同一套）
-      try {
-        uni.vibrateShort({ type: 'medium' })
-      } catch (e) {}
-
-      // 只有点「确定」才真的写库；点「取消」什么都不做
+    async function onSetDefaultSwipe(acc) {
+      if (!acc) return
+      swipeStates[acc.id] = 'close'
+      // 默认账户 / 组合账户本来就被禁用，这里再兜一层
+      if (acc.isCombo || acc.id === defaultAccountId.value) return
       const ok = await confirmDialog({
         title: '设为默认账户？',
         content: `记账时会优先使用「${acc.name}」`,
@@ -450,15 +420,8 @@ export default {
       await setDefault(acc)
     }
 
-    /**
-     * 点整行：进详情页
-     *
-     * ★ 先问闸门这次 click 是不是长按后补发的 ★
-     *   长按弹了确认框，松手平台还会补发一次 click ——
-     *   不挡掉就是「确认框还开着，页面已经跳到账户详情」。
-     */
+    /** 点整行：进详情页 */
     function onAccountTap(acc) {
-      if (rowPress.clickBlocked()) return
       goDetail(acc)
     }
 
@@ -501,9 +464,14 @@ export default {
       await loadTrend()
     })
 
+    onBackPress(() => {
+      // 弹层优先：同时存在弹层和右滑时，先收最上层弹层
+      if (handleBackPress()) return true
+      if (closeOpenSwipes(swipeStates)) return true
+      return false
+    })
+
     onUnmounted(() => {
-      // 手势闸门里可能还挂着一个长按计时器，页面走了要清掉
-      rowPress.dispose()
       try {
         uni.$off('txn:changed', markDirty)
         uni.$off('account:changed', markDirty)
@@ -563,10 +531,9 @@ export default {
     return {
       settingStore, accountStore,
       trendRange, ranges, trendData, trendPoints,
-      primaryColor, pageStyle, defaultAccountId,
+      primaryColor, pageStyle, defaultAccountId, swipeStates,
       switchRange, formatGroupSum, formatAmount, setDefault,
-      onAccountTap, onAccountLongPress,
-      onRowTouchStart, onRowTouchMove, onRowTouchEnd, onListScroll,
+      onAccountTap, onSetDefaultSwipe,
       onAddTap, onAddHoldEnd,
       goAddAccount, goDetail, goProfile
     }
@@ -830,10 +797,9 @@ export default {
 /*
  * 行分隔线
  *
- * ★ 为什么挂在 .acc-item 上 ★
- *   原来每行外面包一层 wd-swipe-action，分隔线挂在那个容器上；
- *   现在没有包裹层了，线直接挂在行上。
- *   :last-child 去掉最后一行的线，否则会和 .acc-list 的圆角底边叠成双线。
+ * 每行外面现在又包了一层 wd-swipe-action（右滑设为默认），
+ * .acc-item 是它唯一子节点，:last-child 会命中每一行 ——
+ * 所以要按「wrapper 是否最后一个」重新判定。
  */
 .acc-item {
   display: flex;
@@ -848,8 +814,30 @@ export default {
   background-color: var(--app-card-2);
 }
 
-.acc-item:last-child {
+.acc-swipe {
+  background-color: var(--app-card);
+}
+
+.acc-swipe .acc-item {
+  border-bottom: 1rpx solid var(--app-line);
+}
+
+.acc-swipe:last-child .acc-item {
   border-bottom: none;
+}
+
+.swipe-default {
+  width: 170rpx;
+  height: 100%;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+}
+
+.swipe-action-text {
+  font-size: 26rpx;
+  color: #ffffff;
+  font-weight: 500;
 }
 
 .acc-icon {

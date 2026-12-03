@@ -14,187 +14,131 @@
         没有月预算时不允许设子预算（没有池子可分配）。
       -->
 
-      <!-- 月预算 -->
-      <view class="card">
-        <view class="card-head">
-          <view class="card-title-row">
-            <text class="card-title">月预算</text>
-          </view>
-          <text
-            class="card-action"
-            :style="{ color: totalBudget ? 'var(--app-text-3)' : 'var(--app-primary)' }"
-            @click="editTotalBudget"
-          >{{ totalBudget ? '修改' : '设置' }}</text>
-        </view>
-
-        <view v-if="totalBudget" class="usage">
-          <view class="usage-head">
-            <MoneyText :cents="totalBudget.used" :size="36" :weight="600" color="var(--app-text)" />
-            <text class="usage-limit">/ {{ (totalBudget.limit / 100).toFixed(0) }}</text>
-            <text
-              class="usage-pct"
-              :style="{ color: totalBudget.over ? 'var(--app-danger)' : primaryColor }"
-            >{{ totalBudget.percent }}%</text>
-          </view>
-          <view class="usage-bar">
-            <view
-              class="usage-fill"
-              :style="{
-                width: Math.min(totalBudget.percent, 100) + '%',
-                backgroundColor: totalBudget.over ? 'var(--app-danger)' : primaryColor
-              }"
-            />
-          </view>
-          <view class="total-foot">
-            <view class="total-foot-item">
-              <text class="total-foot-label">剩余</text>
-              <text
-                class="total-foot-num"
-                :style="{ color: totalBudget.remaining < 0 ? 'var(--app-danger)' : 'var(--app-text)' }"
-              >¥{{ formatWanYuan(totalBudget.remaining) }}</text>
-            </view>
-            <view class="total-foot-item">
-              <text class="total-foot-label">日均可用</text>
-              <text class="total-foot-num">¥{{ formatWanYuan(totalBudget.dailyAvailable) }}</text>
-            </view>
-          </view>
-
-        </view>
-
-        <view v-else class="empty-hint" @click="editTotalBudget">
-          <text class="empty-hint-text">未设置月预算，点击设置</text>
-        </view>
-
+      <!-- 没有月预算：整页占位，和「还没有周期」等空态同一套 -->
+      <view v-if="!totalBudget" class="empty-wrap">
+        <EmptyState
+          emoji="💰"
+          title="还没有预算"
+          desc="先设置一个月预算，再按分类分配额度"
+          action-text="设置月预算"
+          @action="editTotalBudget"
+        />
       </view>
 
-      <!-- 已分配合计（月预算的分配情况） -->
-      <view v-if="allocation.hasTotal" class="card">
-        <view class="card-head">
-          <view class="card-title-row">
-            <text class="card-title">已分配子预算</text>
-          </view>
-        </view>
-
-        <view class="alloc">
-          <view class="alloc-head">
-            <text class="alloc-label">已分配合计</text>
-            <text class="alloc-value">
-              <text class="alloc-num">{{ (allocation.allocated / 100).toFixed(0) }}</text>
-              <text class="alloc-total">/ {{ (allocation.totalLimit / 100).toFixed(0) }} 元</text>
-            </text>
-          </view>
-
-          <view class="usage-bar">
-            <view
-              class="usage-fill"
-              :style="{
-                width: Math.min(allocation.allocatedPercent, 100) + '%',
-                backgroundColor: allocation.overAllocated ? 'var(--app-danger)' : primaryColor
-              }"
-            />
-          </view>
-
-          <!--
-            ★ 正常的「未分配额度」不再显示 ★
-              用户要求删掉：这一行每天都能看到，但「还剩多少没分」只在
-              添加子预算那一刻有用，平时是纯噪音。
-              超额警告保留 —— 那是异常状态，老数据里可能有。
-          -->
-          <text v-if="allocation.overAllocated" class="alloc-warn">
-            子预算合计已超出月预算 ¥{{ formatWanYuan(Math.abs(allocation.unallocated)) }}
-          </text>
-        </view>
-      </view>
-
-      <!--
-        子预算（月预算的子项）
-
-        ★ 没有月预算时整块隐藏 ★
-          用户要求「未设置月预算时，隐藏设置子预算的组件」——
-          没有可分配的池子，让用户点「+ 添加」只会撞一串限制提示。
-      -->
-      <view v-if="allocation.hasTotal" class="card">
-        <view class="card-head">
-          <view class="card-title-row">
-            <text class="card-title">子预算</text>
-          </view>
-          <text class="card-action" @click="openCategoryPicker">+ 添加</text>
-        </view>
-
-        <view v-if="subBudgets.length === 0" class="empty-hint" @click="openCategoryPicker">
-          <text class="empty-hint-text">还没有子预算，点击添加</text>
-        </view>
-
-        <view v-else class="cat-budget-list">
-          <!--
-            ★ 交互约定（与分类页 / 标签页保持一致）★
-              点整行    -> 进预算详情页（看额度/已用/剩余/进度条）
-              右滑      -> 露出「修改」「删除」
-          -->
+      <template v-else>
+        <!-- 月预算：小标题 + 条目列表，不给整块灰色底 -->
+        <view class="section budget-section">
+          <text class="section-title">月预算</text>
           <wd-swipe-action
-            v-for="b in subBudgets"
-            :key="b.id"
-            v-model="swipeStates[b.id]"
-            class="budget-swipe"
+            v-model="swipeStates[totalBudget.id]"
+            class="budget-item-swipe"
           >
-            <view class="cat-budget" @click="goBudgetDetail(b)">
-              <!--
-                标题行：左边名字，右边「管的类别」
-
-                ★ 为什么类别挪到名字右边 ★
-                  以前类别单独占一行放在名字下面，一条子预算是三行高度
-                  （名字 / 类别 / 金额），列表一长就得滚很久。
-                  挪到右侧以后行高少了一行，而且「这条预算管什么」和
-                  「它叫什么」在同一视线里，扫一眼就对上。
-              -->
-              <view class="cat-budget-head">
-                <view class="cat-budget-title">
-                  <view class="cat-budget-dot" :style="{ backgroundColor: primaryColor }" />
-                  <text class="cat-budget-name">{{ b.name }}</text>
-                </view>
-                <text class="cat-budget-cats">{{ catsLabel(b) }}</text>
-              </view>
+            <view class="budget-item" @click="editTotalBudget">
               <view class="usage-head">
-                <MoneyText :cents="b.used" :size="30" :weight="500" color="var(--app-text)" />
-                <text class="usage-limit">/ {{ (b.limit / 100).toFixed(0) }}</text>
+                <MoneyText :cents="totalBudget.used" :size="36" :weight="600" color="var(--app-text)" />
+                <text class="usage-limit">/ {{ (totalBudget.limit / 100).toFixed(0) }}</text>
                 <text
                   class="usage-pct"
-                  :style="{ color: b.over ? 'var(--app-danger)' : primaryColor }"
-                >{{ b.percent }}%</text>
+                  :style="{ color: totalBudget.over ? 'var(--app-danger)' : primaryColor }"
+                >{{ totalBudget.percent }}%</text>
               </view>
               <view class="usage-bar">
                 <view
                   class="usage-fill"
                   :style="{
-                    width: Math.min(b.percent, 100) + '%',
-                    backgroundColor: b.over ? 'var(--app-danger)' : primaryColor
+                    width: Math.min(totalBudget.percent, 100) + '%',
+                    backgroundColor: totalBudget.over ? 'var(--app-danger)' : primaryColor
                   }"
                 />
               </view>
-              <text class="cat-budget-remaining" :class="{ danger: b.remaining < 0 }">
-                剩余 ¥{{ formatWanYuan(b.remaining) }}
-              </text>
+              <view class="total-foot">
+                <view class="total-foot-item">
+                  <text class="total-foot-label">剩余</text>
+                  <text
+                    class="total-foot-num"
+                    :style="{ color: totalBudget.remaining < 0 ? 'var(--app-danger)' : 'var(--app-text)' }"
+                  >¥{{ formatWanYuan(totalBudget.remaining) }}</text>
+                </view>
+                <view class="total-foot-item">
+                  <text class="total-foot-label">日均可用</text>
+                  <text class="total-foot-num">¥{{ formatWanYuan(totalBudget.dailyAvailable) }}</text>
+                </view>
+              </view>
             </view>
 
-            <!--
-              右滑操作区：修改 + 删除
-
-              ★ 为什么两个按钮各自绑 @click.stop ★
-                wd-swipe-action 的整个右滑区域只会 emit 一个
-                { value: 'right' } 事件，分不出是哪个按钮。
-                所以两个按钮各自绑 @click.stop，自己处理。
-            -->
             <template #right>
-              <view class="swipe-edit" :style="{ backgroundColor: primaryColor }" @click.stop="editCategoryBudget(b)">
-                <text class="swipe-action-text">修改</text>
+              <view class="swipe-edit" :style="{ backgroundColor: primaryColor }" @click.stop="editTotalBudget">
+                <text class="swipe-action-text">编辑</text>
               </view>
-              <view class="swipe-delete" style="background-color: var(--app-danger)" @click.stop="removeBudget(b)">
+              <view class="swipe-delete" style="background-color: var(--app-danger)" @click.stop="removeBudget(totalBudget)">
                 <text class="swipe-action-text">删除</text>
               </view>
             </template>
           </wd-swipe-action>
         </view>
-      </view>
+
+        <!-- 子预算：小标题 + 「+ 添加」，条目直接列在页面背景上 -->
+        <view class="section budget-section">
+          <text class="section-title">子预算</text>
+          <text class="section-add" @click="openCategoryPicker">+ 添加</text>
+
+          <view v-if="subBudgets.length === 0" class="budget-empty" @click="openCategoryPicker">
+            <text class="budget-empty-text">还没有子预算，点击添加</text>
+          </view>
+
+          <view v-else class="budget-item-list">
+            <wd-swipe-action
+              v-for="b in subBudgets"
+              :key="b.id"
+              v-model="swipeStates[b.id]"
+              class="budget-item-swipe"
+            >
+              <view class="budget-item" @click="goBudgetDetail(b)">
+                <view class="cat-budget-head">
+                  <view class="cat-budget-title">
+                    <view class="cat-budget-dot" :style="{ backgroundColor: primaryColor }" />
+                    <text class="cat-budget-name">{{ b.name }}</text>
+                  </view>
+                  <text class="cat-budget-cats">{{ catsLabel(b) }}</text>
+                </view>
+                <view class="usage-head">
+                  <MoneyText :cents="b.used" :size="30" :weight="500" color="var(--app-text)" />
+                  <text class="usage-limit">/ {{ (b.limit / 100).toFixed(0) }}</text>
+                  <text
+                    class="usage-pct"
+                    :style="{ color: b.over ? 'var(--app-danger)' : primaryColor }"
+                  >{{ b.percent }}%</text>
+                </view>
+                <view class="usage-bar">
+                  <view
+                    class="usage-fill"
+                    :style="{
+                      width: Math.min(b.percent, 100) + '%',
+                      backgroundColor: b.over ? 'var(--app-danger)' : primaryColor
+                    }"
+                  />
+                </view>
+                <text class="cat-budget-remaining" :class="{ danger: b.remaining < 0 }">
+                  剩余 ¥{{ formatWanYuan(b.remaining) }}
+                </text>
+              </view>
+
+              <template #right>
+                <view class="swipe-edit" :style="{ backgroundColor: primaryColor }" @click.stop="editCategoryBudget(b)">
+                  <text class="swipe-action-text">编辑</text>
+                </view>
+                <view class="swipe-delete" style="background-color: var(--app-danger)" @click.stop="removeBudget(b)">
+                  <text class="swipe-action-text">删除</text>
+                </view>
+              </template>
+            </wd-swipe-action>
+          </view>
+
+          <text v-if="allocation.overAllocated" class="alloc-warn">
+            子预算合计已超出月预算 ¥{{ formatWanYuan(Math.abs(allocation.unallocated)) }}
+          </text>
+        </view>
+      </template>
 
       <view class="bottom-space" />
     </scroll-view>
@@ -273,14 +217,6 @@
             </view>
           </view>
         </view>
-
-        <!--
-          ★ 删除入口 ★
-            只在「编辑已有预算」时出现（editorBudgetId 非空），新建时不显示。
-        -->
-        <view v-if="editorBudgetId" class="editor-danger">
-          <text class="danger-link" @click="onDeleteFromEditor">删除这个预算</text>
-        </view>
       </view>
     </wd-popup>
 
@@ -313,6 +249,7 @@ import { ref, reactive, computed, watch, onMounted, onUnmounted } from 'vue'
 import { onShow, onBackPress } from '@dcloudio/uni-app'
 import PageNav from '@/components/PageNav.vue'
 import MoneyText from '@/components/MoneyText.vue'
+import EmptyState from '@/components/EmptyState.vue'
 import CategoryMultiPickerSheet from '@/components/CategoryMultiPickerSheet.vue'
 import AppDialog from '@/components/AppDialog.vue'
 import UpdateDialog from '@/components/UpdateDialog.vue'
@@ -324,9 +261,10 @@ import { yuanToCents, formatWanYuan } from '@/utils/money.js'
 import { toMonthKey } from '@/utils/date.js'
 import { confirmDialog, alertDialog } from '@/utils/dialog.js'
 import { pushLayer, handleBackPress } from '@/utils/layerStack.js'
+import { bindSwipeAutoClose, closeOpenSwipes } from '@/utils/swipeState.js'
 
 export default {
-  components: { PageNav, MoneyText, CategoryMultiPickerSheet, AppDialog, UpdateDialog },
+  components: { PageNav, MoneyText, EmptyState, CategoryMultiPickerSheet, AppDialog, UpdateDialog },
   setup() {
     const settingStore = useSettingStore()
 
@@ -350,6 +288,22 @@ export default {
      * key 是预算 id，值是该行当前是否展开（右滑打开）。
      */
     const swipeStates = reactive({})
+
+    /*
+     * 点击页面任意位置都收起右滑。
+     * 用 document 捕获阶段监听，连 @click.stop 的按钮也能覆盖；
+     * 0ms 延迟让按钮自己的点击逻辑先跑完，再统一收起。
+     */
+    let swipeAutoCloseUnreg = null
+    onMounted(() => {
+      swipeAutoCloseUnreg = bindSwipeAutoClose(swipeStates)
+    })
+    onUnmounted(() => {
+      if (swipeAutoCloseUnreg) {
+        swipeAutoCloseUnreg()
+        swipeAutoCloseUnreg = null
+      }
+    })
 
     /**
      * 收起某一行（或所有行）的右滑操作区
@@ -549,6 +503,7 @@ export default {
     /* ------------------------------------------------------ 编辑 */
 
     function editTotalBudget() {
+      if (totalBudget.value) closeSwipe(totalBudget.value.id)
       editorMode.value = 'total'
       editorBudgetId.value = totalBudget.value ? totalBudget.value.id : ''
       editorCatIds.value = []
@@ -562,6 +517,7 @@ export default {
     }
 
     function editCategoryBudget(b) {
+      closeSwipe(b.id)
       editorMode.value = 'category'
       editorBudgetId.value = b.id
       editorName.value = b.name || ''
@@ -719,51 +675,20 @@ export default {
     }
 
     async function removeBudget(b) {
+      // 点删除立即收起右滑，再弹确认框
+      closeAllSwipes()
+      const isTotal = b.scope === 'total'
       const ok = await confirmDialog({
-        title: `删除「${b.name}」预算？`,
-        content: '只是删除限额，已产生的交易不受影响',
+        title: isTotal ? '删除月预算？' : `删除「${b.name}」预算？`,
+        content: isTotal
+          ? '删除后本月不再有总支出上限，已设的子预算也会一起失效。'
+          : '只是删除限额，已产生的交易不受影响',
         confirmText: '删除',
         danger: true
       })
-      // 确认框关掉了（不管是确认还是取消），右滑都收起来
-      closeAllSwipes()
       if (!ok) return
       try {
         await deleteBudget(b.id)
-        await load()
-        notifyBudgetChanged()
-        uni.showToast({ title: '已删除', icon: 'success' })
-      } catch (e) {
-        await alertDialog({ title: '删除失败', content: e.message })
-      }
-    }
-
-    /**
-     * 从编辑弹层里删除当前这条预算。
-     *
-     * ★ 为什么月预算也要能删 ★
-     *   之前只有「设置/修改」，没有删除。
-     *   用户设错了一次就再也回不到「未设置」状态，
-     *   只能把金额改成一个很大的数来假装没有 —— 这显然不合理。
-     */
-    async function onDeleteFromEditor() {
-      const id = editorBudgetId.value
-      if (!id) return
-
-      const isTotal = editorMode.value === 'total'
-      const ok = await confirmDialog({
-        title: isTotal ? '删除月预算？' : '删除这个子预算？',
-        content: isTotal
-          ? '删除后本月不再有总支出上限，已设的子预算也会一起失效。'
-          : '删除后这个子预算不再单独限额。已产生的交易不受影响。',
-        confirmText: '删除',
-        danger: true
-      })
-      if (!ok) return
-
-      try {
-        await deleteBudget(id)
-        closeEditor()
         await load()
         notifyBudgetChanged()
         uni.showToast({ title: '已删除', icon: 'success' })
@@ -777,14 +702,15 @@ export default {
     }
 
     /**
-     * 编辑面板收起（取消/保存/删除/点遮罩关闭）时，把右滑露出的「修改」按钮也收起。
+     * 编辑面板收起（取消/保存/点遮罩关闭）时，把右滑露出的「编辑」按钮也收起。
      * 否则用户关掉弹层后，行还保持着右滑展开状态，很别扭。
      *
      * ★ 值必须是 'close' 而不是 false ★
      *   wd-swipe-action 的 modelValue 是字符串（'left' | 'close' | 'right'），
      *   传 false 会触发「Expected String, got Boolean」的类型警告，而且不生效。
      *
-     * ★ 月预算不是右滑行（只有子预算有右滑操作区），所以只收子预算那一行 ★
+     * ★ 月预算和子预算现在都能右滑 ★
+     *   editorBudgetId 两种模式都会填，所以统一按 id 收起即可。
      */
     watch(showEditor, (open) => {
       if (open) {
@@ -802,7 +728,6 @@ export default {
         unregisterLayer()
         unregisterLayer = null
       }
-      if (editorMode.value !== 'category') return
       const id = editorBudgetId.value
       if (id) swipeStates[id] = 'close'
     })
@@ -818,7 +743,12 @@ export default {
     })
 
     // 侧滑返回 / 返回键：预算编辑弹层打开时先收起弹层
-    onBackPress(() => handleBackPress())
+    onBackPress(() => {
+      // 弹层优先：同时存在弹层和右滑时，先收最上层弹层
+      if (handleBackPress()) return true
+      if (closeOpenSwipes(swipeStates)) return true
+      return false
+    })
 
     onMounted(async () => {
       if (!settingStore.loaded) await settingStore.load()
@@ -845,7 +775,7 @@ export default {
       usedCatIds, disabledCatIds, expenseCategories, selectedCats, catsLabel, editorTitle, catPickLabel,
       load, editTotalBudget, editCategoryBudget, openCategoryPicker,
       goBudgetDetail, openCatPickerSheet, onCatConfirm,
-      saveBudget, removeBudget, onDeleteFromEditor,
+      saveBudget, removeBudget,
       closeEditor, closeAllSwipes, goBack, settingStore
     }
   }
@@ -934,6 +864,7 @@ export default {
 .total-foot {
   display: flex;
   align-items: center;
+  justify-content: space-between;
   gap: 32rpx;
   margin-top: 4rpx;
 }
@@ -942,6 +873,12 @@ export default {
   display: flex;
   align-items: baseline;
   gap: 8rpx;
+}
+
+/* 日均可用靠右，剩余保持靠左 */
+.total-foot-item:last-child {
+  margin-left: auto;
+  text-align: right;
 }
 
 .total-foot-label {
@@ -1017,40 +954,59 @@ export default {
   color: var(--app-text-3);
 }
 
-/* 子预算 */
-.cat-budget-list {
-  display: flex;
-  flex-direction: column;
-  gap: 20rpx;
+/* 预算分区：小标题 + 条目列表，和「数据管理」页的 section 同一套 */
+.budget-section {
+  position: relative;
+  margin-top: 36rpx;
 }
 
-/*
-  wd-swipe-action 的外层：每一行独立包一层
-
-  ★ 为什么要 overflow: hidden ★
-    这里给了圆角（border-radius），但如果不裁剪，
-    右滑滑出来的「修改 / 删除」两个色块是直角，
-    就会从圆角外面顶出去 —— 这就是用户说的「穿模」。
-    加上 overflow: hidden 之后，操作区被裁进圆角里，边缘就干净了。
-
-  ★ 为什么 padding 要移进 .cat-budget ★
-    外层的 padding 会把右滑操作区也推进来，
-    导致滑出来的按钮左边留一条底色空隙（看着像按钮没贴合）。
-    把内边距放到内容行上，操作区自己贴边。
-*/
-.budget-swipe {
+.budget-section .section-title {
   display: block;
-  border-radius: 16rpx;
-  background-color: var(--app-card-2);
+  margin-bottom: 18rpx;
+}
+
+.section-add {
+  position: absolute;
+  right: 0;
+  top: 0;
+  font-size: 24rpx;
+  color: var(--app-primary);
+  padding: 2rpx 4rpx;
+}
+
+/* wd-swipe-action 外层：每一条独立包一层，圆角内裁剪右滑区 */
+.budget-item-swipe {
+  display: block;
+  border-radius: 20rpx;
   overflow: hidden;
 }
 
-.cat-budget {
+/* 预算条目：白卡片，不使用灰色底 */
+.budget-item {
   display: flex;
   flex-direction: column;
   gap: 10rpx;
-  padding: 16rpx 20rpx;
-  background-color: var(--app-card-2);
+  padding: 20rpx 24rpx;
+  background-color: var(--app-card);
+  border: 1rpx solid var(--app-line);
+  border-radius: 20rpx;
+  box-shadow: var(--app-shadow);
+}
+
+.budget-item-list {
+  display: flex;
+  flex-direction: column;
+  gap: 16rpx;
+}
+
+.budget-empty {
+  padding: 40rpx 0;
+  text-align: center;
+}
+
+.budget-empty-text {
+  font-size: 24rpx;
+  color: var(--app-text-3);
 }
 
 .cat-budget-head {
@@ -1179,17 +1135,6 @@ export default {
   单独一块区域，和上面的表单用分割线隔开，
   文字用危险色 —— 和标签/分类页的删除入口同一套写法。
 */
-.editor-danger {
-  padding: 28rpx;
-  border-top: 1rpx solid var(--app-line);
-  text-align: center;
-}
-
-.danger-link {
-  font-size: 28rpx;
-  color: var(--app-danger);
-}
-
 .editor-row {
   display: flex;
   align-items: center;
