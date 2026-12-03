@@ -1,16 +1,9 @@
 <template>
   <view class="card">
-    <!--
-      ★ 「对比 xx/xx~xx/xx」改到标题下方（用户本轮）★
-        用户原话「把同比和环比中的对比xx-xx移动到环比变化/同比变化下方」。
-        之前它跟在标题同行，但标题右侧还挤着两组切换器，
-        屏宽一窄「对比 10/01~10/08」就被截断；
-        它本身又只是标题的注解，放到标题正下方最自然。
-    -->
+    <!-- 对比窗口（xx/xx~xx/xx）不再显示在卡片里（用户要求删除） -->
     <view class="card-head">
       <view class="card-head-left">
         <text class="card-title">{{ title }}</text>
-        <text class="cmp-range-hint">{{ rangeHint }}</text>
       </view>
       <view class="card-head-right">
         <!-- ★ 一级/二级切换：一级在前、默认选中一级（本轮第 11 条）★ -->
@@ -181,7 +174,7 @@
  */
 import { computed } from 'vue'
 import MoneyText from './MoneyText.vue'
-import { compareRangeLabel, sortCompareCategories, comparePctValue } from '@/utils/compareRange.js'
+import { sortCompareCategories, comparePctValue } from '@/utils/compareRange.js'
 
 export default {
   name: 'StatsComparePanel',
@@ -206,26 +199,6 @@ export default {
     function pickType(v) {
       if (v !== props.type) emit('update:type', v)
     }
-
-    /**
-     * 对比窗口说明
-     *
-     * ★ 文案由 utils/compareRange.js 生成 ★
-     *   同比显示「去年同期」，环比显示「上一周期」的具体日期；
-     *   跨年时要把年份带出来，避免只看到「12/01~12/08」不知道是哪一年。
-     */
-    const rangeHint = computed(() => {
-      const c = props.comparison
-      if (!c) return ''
-      const base = compareRangeLabel(c)
-      /*
-       * ★ 不再追加「（本段到今天）」（用户本轮第 2 条）★
-       *   用户原话「同比环比不要显示（本段到今天）这种东西」。
-       *   「对比 10/01~10/08」已经把话说清了；
-       *   再挂一个括号说明只会把标题行撞得更长。
-       */
-      return base
-    })
 
     /** 结余变化（正 = 比上一段更宽松） */
     const balanceDiff = computed(() => {
@@ -370,7 +343,7 @@ export default {
 
     return {
       pickLevel, pickType,
-      rangeHint, balanceDiff, top1, balancePart, sortedCategories,
+      balanceDiff, top1, balancePart, sortedCategories,
       barWidth, diffColor,
       absDiffText, arrowOf
     }
@@ -379,27 +352,7 @@ export default {
 </script>
 
 <style scoped>
-/*
- * 对比窗口说明：跟在标题后面、同行、**小字号灰色**（用户本轮第 3 条）
- *
- * ★ 为什么要小字号灰色 ★
- *   它只是「这两个数是哪两段时间」的注解，
- *   和标题同级的黑字会让用户以为它也是一个标题。
- */
-/*
- * 对比窗口说明（用户本轮：移到标题下方）
- *
- * ★ 小字号灰色 ★
- *   它只是「这两个数是哪两段时间」的注解，
- *   和标题同级的黑字会让用户以为它也是一个标题。
- *   现在它在标题正下方，所以不需要 margin-left（那是同行时才要的间距）。
- */
-.cmp-range-hint {
-  font-size: 20rpx;
-  font-weight: 400;
-  color: var(--app-text-3);
-  line-height: 1.2;
-}
+/* 对比窗口文案已按用户要求从卡片里删除 */
 
 /*
  * 上半：两项并排

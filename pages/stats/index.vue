@@ -602,6 +602,12 @@
               }"
             />
           </view>
+          <view class="budget-meta">
+            <text
+              class="budget-meta-text"
+              :style="{ color: budgetExecution.over ? 'var(--app-danger)' : 'var(--app-text-3)' }"
+            >{{ budgetExecution.over ? '已超支' : '剩余' }} ¥{{ formatWanYuan(Math.abs(budgetExecution.remaining)) }}</text>
+          </view>
 
           <view class="budget-list">
             <view v-for="b in budgetExecution.items" :key="b.id" class="budget-item">
@@ -661,12 +667,13 @@
         <view class="avg-grid">
           <view class="avg-item">
             <text class="avg-label">日均{{ averageStatType === 'expense' ? '支出' : '收入' }}</text>
-            <MoneyText :cents="averages.avgPerDay" :type="averageStatType" :size="34" :weight="600" />
+            <MoneyText :cents="averages.avgPerDay" :type="averageStatType" :size="38" :weight="700" />
             <text class="avg-hint">{{ averages.daysPassed }} 天</text>
           </view>
+          <view class="avg-split-line" />
           <view class="avg-item">
             <text class="avg-label">笔均{{ averageStatType === 'expense' ? '支出' : '收入' }}</text>
-            <MoneyText :cents="averages.avgPerTxn" :type="averageStatType" :size="34" :weight="600" />
+            <MoneyText :cents="averages.avgPerTxn" :type="averageStatType" :size="38" :weight="700" />
             <text class="avg-hint">{{ averages.count }} 笔</text>
           </view>
         </view>
@@ -2688,34 +2695,35 @@ export default {
   display: flex;
   align-items: baseline;
   gap: 8rpx;
-  margin-bottom: 14rpx;
+  margin-bottom: 12rpx;
 }
 
 .budget-used {
-  font-size: 40rpx;
-  font-weight: 600;
+  font-size: 44rpx;
+  font-weight: 700;
   font-variant-numeric: tabular-nums;
+  line-height: 1.1;
 }
 
 .budget-limit {
-  font-size: 24rpx;
+  font-size: 23rpx;
   color: var(--app-text-3);
   font-variant-numeric: tabular-nums;
   flex: 1;
 }
 
 .budget-percent {
-  font-size: 26rpx;
-  font-weight: 600;
+  font-size: 24rpx;
+  font-weight: 700;
   font-variant-numeric: tabular-nums;
   flex-shrink: 0;
 }
 
 .budget-bar {
   position: relative;
-  height: 14rpx;
-  border-radius: 7rpx;
-  background-color: var(--app-card-2);
+  height: 12rpx;
+  border-radius: 999rpx;
+  background-color: var(--app-line);
   overflow: hidden;
 }
 
@@ -2724,15 +2732,29 @@ export default {
   left: 0;
   top: 0;
   bottom: 0;
-  border-radius: 7rpx;
+  border-radius: 999rpx;
+}
+
+/* 进度条下方的一行结论：剩余 / 超支金额 */
+.budget-meta {
+  display: flex;
+  justify-content: flex-end;
+  margin-top: 8rpx;
+}
+
+.budget-meta-text {
+  font-size: 20rpx;
+  font-variant-numeric: tabular-nums;
 }
 
 /* 逐条预算：名字 + 迷你进度条 + 百分比，一行一条 */
 .budget-list {
   display: flex;
   flex-direction: column;
-  gap: 16rpx;
-  margin-top: 24rpx;
+  gap: 14rpx;
+  margin-top: 20rpx;
+  padding-top: 16rpx;
+  border-top: 1rpx solid var(--app-divider);
 }
 
 .budget-item {
@@ -2743,7 +2765,8 @@ export default {
 }
 
 .budget-item-name {
-  font-size: 24rpx;
+  font-size: 23rpx;
+  font-weight: 500;
   color: var(--app-text-2);
   width: 160rpx;
   flex-shrink: 0;
@@ -2753,9 +2776,9 @@ export default {
   position: relative;
   flex: 1;
   min-width: 80rpx;
-  height: 10rpx;
-  border-radius: 5rpx;
-  background-color: var(--app-card-2);
+  height: 8rpx;
+  border-radius: 999rpx;
+  background-color: var(--app-line);
   overflow: hidden;
 }
 
@@ -2764,11 +2787,12 @@ export default {
   left: 0;
   top: 0;
   bottom: 0;
-  border-radius: 5rpx;
+  border-radius: 999rpx;
 }
 
 .budget-item-pct {
-  font-size: 22rpx;
+  font-size: 21rpx;
+  font-weight: 600;
   font-variant-numeric: tabular-nums;
   width: 90rpx;
   text-align: right;
@@ -3167,17 +3191,23 @@ export default {
 .simple-list {
   display: flex;
   flex-direction: column;
-  gap: 20rpx;
 }
 
 .simple-item {
   display: flex;
   align-items: center;
   gap: 12rpx;
+  padding: 14rpx 2rpx;
+  border-bottom: 1rpx solid var(--app-divider);
+}
+
+.simple-item:last-child {
+  border-bottom: none;
 }
 
 .simple-name {
   font-size: 26rpx;
+  font-weight: 500;
   color: var(--app-text);
   flex: 1;
   min-width: 0;
@@ -3377,7 +3407,8 @@ export default {
 /* 平均值 */
 .avg-grid {
   display: flex;
-  gap: 16rpx;
+  align-items: stretch;
+  margin-top: 4rpx;
 }
 
 /*
@@ -3401,19 +3432,28 @@ export default {
   flex-direction: column;
   align-items: flex-start;
   text-align: left;
-  gap: 6rpx;
-  padding: 20rpx;
-  background-color: var(--app-card-2);
-  border-radius: 16rpx;
+  gap: 8rpx;
+  padding: 4rpx 0;
+}
+
+/* 中间渐变竖线：和均值 / 系数的分隔保持同一套语言 */
+.avg-split-line {
+  width: 1rpx;
+  align-self: stretch;
+  background: linear-gradient(180deg, transparent, var(--app-line) 24%, var(--app-line) 76%, transparent);
+  margin: 4rpx 28rpx;
+  flex-shrink: 0;
 }
 
 .avg-label {
-  font-size: 22rpx;
+  font-size: 20rpx;
+  font-weight: 500;
+  letter-spacing: 1rpx;
   color: var(--app-text-3);
 }
 
 .avg-hint {
-  font-size: 20rpx;
+  font-size: 19rpx;
   color: var(--app-text-3);
 }
 
