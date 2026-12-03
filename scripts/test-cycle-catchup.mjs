@@ -59,6 +59,10 @@ db.exec(`CREATE TABLE txn (
   exclude_from_budget INTEGER NOT NULL DEFAULT 0)`)
 db.exec(`CREATE TABLE txn_tag (
   txn_id TEXT NOT NULL, tag_id TEXT NOT NULL, PRIMARY KEY (txn_id, tag_id))`)
+db.exec(`CREATE TABLE tag (
+  id TEXT PRIMARY KEY, name TEXT NOT NULL, color TEXT,
+  sort INTEGER NOT NULL DEFAULT 0, archived INTEGER NOT NULL DEFAULT 0,
+  created_at INTEGER NOT NULL, updated_at INTEGER NOT NULL, deleted_at INTEGER)`)
 db.exec(`CREATE TABLE cycle (
   id TEXT PRIMARY KEY, type TEXT NOT NULL, amount_cents INTEGER NOT NULL,
   account_id TEXT NOT NULL, to_account_id TEXT, category_id TEXT, note TEXT,
@@ -105,6 +109,8 @@ db.exec('PRAGMA user_version = 9')
 
 function resetTables() {
   db.exec('DELETE FROM txn')
+  db.exec('DELETE FROM txn_tag')
+  db.exec('DELETE FROM tag')
   db.exec('DELETE FROM cycle')
   db.exec('DELETE FROM cycle_skip')
   db.exec('DELETE FROM account')

@@ -166,10 +166,11 @@
         </view>
       </view>
 
-      <!-- 胶囊行：账户 / 转入 / 周期 / 子规则 + 两个标记 -->
+      <!-- 胶囊行：账户 / 转入 / 周期 / 标签 + 两个标记 -->
       <scroll-view class="quick-chips" scroll-x :show-scrollbar="false">
         <view class="quick-chips-inner">
           <view class="quick-chip" @click="openAccountPicker">
+            <text v-if="form.type === 'transfer'" class="quick-chip-label">转出账户</text>
             <AccountIcon
               v-if="currentAccount"
               :name="currentAccount.icon"
@@ -184,6 +185,13 @@
             class="quick-chip"
             @click="openToAccountPicker"
           >
+            <text class="quick-chip-label">转入账户</text>
+            <AccountIcon
+              v-if="toAccount"
+              :name="toAccount.icon"
+              :size="18"
+              :color="toAccount.color || primaryColor"
+            />
             <text
               class="quick-chip-value"
               :class="{ 'is-placeholder': !form.to_account_id }"
@@ -192,6 +200,23 @@
 
           <view class="quick-chip" @click="openRuleSheet">
             <text class="quick-chip-value">{{ ruleChipLabel }}</text>
+          </view>
+
+          <!-- 标签：与记账面板同款；转账没有分类标签 -->
+          <view
+            v-if="form.type !== 'transfer'"
+            class="quick-chip"
+            @click="openTagPicker"
+          >
+            <view
+              v-if="selectedTags.length"
+              class="qc-tag-dot"
+              :style="{ backgroundColor: selectedTags[0].color || 'var(--app-text-3)' }"
+            />
+            <text
+              class="quick-chip-value"
+              :class="{ 'is-placeholder': !selectedTags.length }"
+            >{{ selectedTagDisplay || '标签' }}</text>
           </view>
 
           <ExcludeFlags
@@ -259,6 +284,16 @@
       @category-created="onCategoryCreated"
     />
 
+    <!-- 标签选择：与记账面板共用多选弹层 -->
+    <TxnTagSheet
+      v-model="showTagPicker"
+      :tags="tags"
+      :selected-ids="form.tag_ids"
+      title="选择标签"
+      @picked="onTagSheetPicked"
+      @tag-created="onTagCreated"
+    />
+
     <!-- 周期规则：重复方式 + 周几/几号/年份日期/间隔天数，同一个弹层选完 -->
     <CycleRuleSheet
       v-model="showRuleSheet"
@@ -283,6 +318,7 @@ import LineIcon from '@/components/LineIcon.vue'
 import { useSettingStore } from '@/stores/setting.js'
 import { useAccountStore } from '@/stores/account.js'
 import { listCategories, isSystemPresetName } from '@/api/category.js'
+import { listTags } from '@/api/tag.js'
 import { createCycle, updateCycle, deleteCycle, occursOnDay, recordCycleForDay, skipCycleDay } from '@/api/cycle.js'
 import { SUPPORTED_CURRENCIES, BASE_SYMBOL, getCurrencyMeta } from '@/utils/currency.js'
 import { fetchLatestRates } from '@/api/exchangeRate.js'
@@ -290,6 +326,7 @@ import { evaluateAmount } from '@/utils/money.js'
 import CategoryGlyph from '@/components/CategoryGlyph.vue'
 import AccountIcon from '@/components/AccountIcon.vue'
 import CycleRuleSheet from '@/components/CycleRuleSheet.vue'
+import TxnTagSheet from '@/components/TxnTagSheet.vue'
 import { sortCategoriesByUsage, isSelectableCategory } from '@/utils/categorySort.js'
 import { categoryPickerIconStyle } from '@/utils/categoryIcon.js'
 import { getCategoryTxnCounts } from '@/api/stats.js'
@@ -310,7 +347,7 @@ const RECURRENCES = [
 
 export default {
   name: 'CyclePanel',
-  components: { AccountPickerSheet, NumberKeyboard, AppDialog, CategoryPickerSheet, LineIcon, ExcludeFlags, CategoryGlyph, AccountIcon, CycleRuleSheet },
+  components: { AccountPickerSheet, NumberKeyboard, AppDialog, CategoryPickerSheet, LineIcon, ExcludeFlags, CategoryGlyph, AccountIcon, CycleRuleSheet, TxnTagSheet },
   props: {
     modelValue: { type: Boolean, default: false },
     /** 编辑已有周期时传入 */
@@ -350,6 +387,8 @@ export default {
       to_account_id: '',
       category_id: '',
       note: '',
+      /** 周期模板标签；补记流水时一起带上（与记账面板一致） */
+      tag_ids: [],
       recurrence: 'monthly',
       weekday: 1,
       day_of_month: 1,
@@ -437,9 +476,11 @@ export default {
     })
 
     const categories = ref([])
+    const tags = ref([])
     const usageCounts = ref({})
     const showAccountPicker = ref(false)
     const showToAccountPicker = ref(false)
+    const showTagPicker = ref(false)
     const showRecurrencePicker = ref(false)
     const showWeekdayPicker = ref(false)
     const showDayPicker = ref(false)
@@ -482,6 +523,21 @@ export default {
     const currentCategory = computed(() =>
       categories.value.find((c) => c.id === form.category_id) || null
     )
+
+    /** 已选标签（按 tag 表顺序，忽略已删除 / 已失效的 id） */
+    const selectedTags = computed(() =>
+      tags.value.filter((t) => form.tag_ids.includes(t.id))
+    )
+
+    /** 标签胶囊文案：单个显示名字，多个显示「已选择N项」（与记账面板一致） */
+    const selectedTagDisplay = computed(() => {
+      const list = selectedTags.value
+      if (list.length === 0) return ''
+      if (list.length === 1) return list[0].name
+      const CN = ['零', '一', '两', '三', '四', '五', '六', '七', '八', '九', '十']
+      const n = list.length
+      return `已选择${n <= 10 ? CN[n] : String(n)}项`
+    })
 
     const CAT_SLOTS = 18
     const PER_ROW = 6
@@ -535,8 +591,12 @@ export default {
       return acc.isCombo ? `${acc.name}（组合）` : acc.name
     })
 
+    const toAccount = computed(() =>
+      accountStore.list.find((a) => a.id === form.to_account_id) || null
+    )
+
     const toAccountName = computed(() => {
-      const acc = accountStore.list.find((a) => a.id === form.to_account_id)
+      const acc = toAccount.value
       return acc ? acc.name : ''
     })
 
@@ -689,6 +749,24 @@ export default {
       }
     }
 
+    /** 打开标签多选面板（没有标签也打开，面板内可直接新增） */
+    function openTagPicker() {
+      showTagPicker.value = true
+    }
+
+    function onTagSheetPicked(ids) {
+      form.tag_ids = Array.isArray(ids) ? ids.slice() : []
+    }
+
+    /** 标签面板里新建了标签：刷新标签表，当前面板保持打开 */
+    async function onTagCreated() {
+      try {
+        tags.value = await listTags()
+      } catch (e) {
+        console.warn('[cyclePanel] 刷新标签失败:', e && e.message)
+      }
+    }
+
     function openAccountPicker() {
       if (sourceAccountList.value.length === 0) {
         uni.showToast({ title: form.type === 'income' ? '收入需要选择真实账户' : '请先添加账户', icon: 'none' })
@@ -800,18 +878,21 @@ export default {
     }
 
     async function loadOptions() {
-      const [cats, counts] = await Promise.all([
+      const [cats, counts, tagList] = await Promise.all([
         listCategories(),
-        getCategoryTxnCounts().catch(() => ({}))
+        getCategoryTxnCounts().catch(() => ({})),
+        listTags().catch(() => [])
       ])
       categories.value = cats
       usageCounts.value = counts || {}
+      tags.value = Array.isArray(tagList) ? tagList : []
     }
 
     function resetForm() {
       form.type = 'expense'
       form.amountRaw = ''
       form.note = ''
+      form.tag_ids = []
       form.recurrence = 'monthly'
       form.weekday = 1
       form.day_of_month = 1
@@ -856,6 +937,7 @@ export default {
         ? c.category_id
         : (defaultCategoryId.value || '')
       form.note = c.note || ''
+      form.tag_ids = Array.isArray(c.tag_ids) ? c.tag_ids.slice() : []
       form.recurrence = c.recurrence || 'monthly'
       form.weekday = Number(c.weekday) || 1
       form.day_of_month = Number(c.day_of_month) || 1
@@ -937,6 +1019,7 @@ export default {
         to_account_id: form.type === 'transfer' ? form.to_account_id : null,
         category_id: form.type === 'transfer' ? null : form.category_id,
         note: form.note.trim(),
+        tag_ids: form.tag_ids.slice(),
         recurrence: form.recurrence,
         weekday: ['weekly', 'biweekly'].includes(form.recurrence) ? Number(form.weekday) : null,
         day_of_month: ['monthly', 'yearly'].includes(form.recurrence) ? Number(form.day_of_month) : null,
@@ -1100,6 +1183,7 @@ export default {
 
     bindSheet('cycAccountPicker', showAccountPicker)
     bindSheet('cycToAccountPicker', showToAccountPicker)
+    bindSheet('cycTagPicker', showTagPicker)
     bindSheet('cycRecurrencePicker', showRecurrencePicker)
     bindSheet('cycWeekdayPicker', showWeekdayPicker)
     bindSheet('cycDayPicker', showDayPicker)
@@ -1143,14 +1227,15 @@ export default {
 
     return {
       visible, editing, types, typeName, form, primaryColor,
-      categories, categoryRows, moreRowItems, allCategoryItems, usageCounts,
-      currentCategory,
+      categories, tags, categoryRows, moreRowItems, allCategoryItems, usageCounts,
+      currentCategory, selectedTags, selectedTagDisplay,
       showMoreCategories, openMoreCategories, pickCategoryFromMore, onCategoryCreated,
+      showTagPicker, openTagPicker, onTagSheetPicked, onTagCreated,
       amountDisplay, isRawInput, computedPreview, amountFilled,
       /* 外币记账（与 TxnPanel 同款） */
       currencyNames, currencyIndex, isForeign, exchangeRate, formatRate,
       convertedPreview, onCurrencyChange, iconInk,
-      sourceAccountList, toAccountList, currentAccount, currentAccountName, toAccountName,
+      sourceAccountList, toAccountList, currentAccount, currentAccountName, toAccount, toAccountName,
       recurrenceOptions, recurrenceLabel, weekdayOptions, weekdayLabel,
       dayOptions, dayOfMonthLabel, onFlagsUpdate, reimburseDisabled,
       isWeekdayRecurrence, yearlyRanges, yearlyValue, monthDayLabel,
@@ -1573,6 +1658,20 @@ export default {
   overflow: hidden;
   white-space: nowrap;
   text-overflow: ellipsis;
+}
+
+/* 转账时的「转出账户 / 转入账户」前缀 */
+.quick-chip-label {
+  font-size: 20rpx;
+  color: var(--app-text-3);
+  flex-shrink: 0;
+}
+
+.qc-tag-dot {
+  width: 12rpx;
+  height: 12rpx;
+  border-radius: 50%;
+  flex-shrink: 0;
 }
 
 .qc-account {

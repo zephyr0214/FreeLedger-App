@@ -109,6 +109,35 @@ check('面板里有 onFlagsUpdate 处理', /function onFlagsUpdate\(next\)/.test
 check('form 里有这两个字段', /excludeBudget: false/.test(CYCLP) && /reimburseStatus: 0/.test(CYCLP), true)
 check('保存时把标记写进周期', /exclude_from_budget: form\.type === 'expense'/.test(CYCLP), true)
 
+/* 周期标签 / 转账账户区分 */
+check(
+  '周期面板有标签胶囊',
+  /openTagPicker/.test(cycTpl) && /selectedTagDisplay/.test(cycTpl),
+  true
+)
+check('周期面板接入标签多选弹层', /<TxnTagSheet/.test(cycTpl), true)
+check('周期保存 tag_ids', /tag_ids: form\.tag_ids/.test(CYCLP), true)
+check(
+  '周期 API 回读 tag_ids',
+  /tag_ids: Array\.isArray\(tagIds\)/.test(CYCLE_API),
+  true
+)
+check(
+  '补记流水带上周期标签',
+  /tag_ids: Array\.isArray\(c\.tag_ids\)/.test(CYCLE_API),
+  true
+)
+check(
+  '周期转账带转出 / 转入账户字样',
+  /quick-chip-label">转出账户/.test(cycTpl) && /quick-chip-label">转入账户/.test(cycTpl),
+  true
+)
+check(
+  '周期转入账户也显示图标',
+  /quick-chip-label">转入账户[\s\S]{0,400}?<AccountIcon[\s\S]{0,200}?:name="toAccount\.icon"/.test(cycTpl),
+  true
+)
+
 /* =========================== 2. AI 速记胶囊 */
 
 console.log('=== 2. AI 速记胶囊 ===')

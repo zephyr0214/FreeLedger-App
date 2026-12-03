@@ -30,17 +30,69 @@ export const CYCLE_RECURRENCES = [
 /** 周几中文（1=周一 … 7=周日） */
 const WEEKDAY_NAMES = ['', '周一', '周二', '周三', '周四', '周五', '周六', '周日']
 
+/**
+ * 周期标签复用 txn_tag 关联表
+ *
+ * ★ 为什么不新加 cycle_tag 表 / cycle.tag_ids 列 ★
+ *   加表或加列都要走数据库迁移，按项目版本规则会强制升到 1.27.0；
+ *   周期标签属于同一版本的补齐功能，先用现有关联表承载。
+ *   周期 id 统一以 cyc_ 开头，交易 id 以 txn_ 开头，不会撞主键；
+ *   所有标签统计查询都 JOIN txn，孤立的 cyc_ 关联不会影响统计。
+ *   备份 / 导入本来就会带走整张 txn_tag，周期标签因此自动保留。
+ *   删除标签时 deleteTag 会按 tag_id 一起清掉这些关联。
+ */
+async function listCycleTagIds(cycleId) {
+  const rows = await query(
+    `SELECT tt.tag_id
+       FROM txn_tag tt
+       JOIN tag tg ON tg.id = tt.tag_id AND tg.deleted_at IS NULL
+      WHERE tt.txn_id = ?`,
+    [cycleId]
+  )
+  return rows.map((r) => r.tag_id).filter(Boolean)
+}
+
+/** 一次取回多个周期的标签，避免列表页 N+1 查询 */
+async function tagIdsByCycle(cycleIds) {
+  const map = new Map()
+  if (!Array.isArray(cycleIds) || cycleIds.length === 0) return map
+  const marks = cycleIds.map(() => '?').join(',')
+  const rows = await query(
+    `SELECT tt.txn_id, tt.tag_id
+       FROM txn_tag tt
+       JOIN tag tg ON tg.id = tt.tag_id AND tg.deleted_at IS NULL
+      WHERE tt.txn_id IN (${marks})`,
+    cycleIds
+  )
+  for (const row of rows) {
+    if (!map.has(row.txn_id)) map.set(row.txn_id, [])
+    map.get(row.txn_id).push(row.tag_id)
+  }
+  return map
+}
+
+async function syncCycleTags(cycleId, tagIds) {
+  await execute('DELETE FROM txn_tag WHERE txn_id = ?', [cycleId])
+  const unique = [...new Set((Array.isArray(tagIds) ? tagIds : []).filter(Boolean))]
+  for (const tagId of unique) {
+    await execute('INSERT OR IGNORE INTO txn_tag (txn_id, tag_id) VALUES (?, ?)', [cycleId, tagId])
+  }
+}
+
 export async function listCycles() {
   const rows = await query('SELECT * FROM cycle WHERE deleted_at IS NULL ORDER BY created_at ASC')
-  return rows.map(normalizeCycle)
+  const tagMap = await tagIdsByCycle(rows.map((r) => r.id))
+  return rows.map((row) => normalizeCycle(row, tagMap.get(row.id) || []))
 }
 
 export async function getCycle(id) {
   const row = await queryOne('SELECT * FROM cycle WHERE id = ? AND deleted_at IS NULL', [id])
-  return row ? normalizeCycle(row) : null
+  if (!row) return null
+  const tagIds = await listCycleTagIds(id)
+  return normalizeCycle(row, tagIds)
 }
 
-function normalizeCycle(row) {
+function normalizeCycle(row, tagIds = []) {
   return {
     ...row,
     amount_cents: Number(row.amount_cents) || 0,
@@ -49,6 +101,8 @@ function normalizeCycle(row) {
     // v25：每年用 month_of_year；每间隔天用 interval_days
     month_of_year: row.month_of_year ? Number(row.month_of_year) : null,
     interval_days: row.interval_days ? Number(row.interval_days) : null,
+    // 周期标签（沿用 txn_tag；老仓库 / 老备份没有时按空数组）
+    tag_ids: Array.isArray(tagIds) ? tagIds.filter(Boolean) : [],
     /*
      * 报销 / 预算标记（v22）
      * ★ 归一成布尔 + 数字 ★
@@ -166,51 +220,55 @@ export async function createCycle(input) {
   const now = Date.now()
   const id = input.id || prefixedId('cyc')
 
-  await execute(
-    `INSERT INTO cycle (
-      id, type, amount_cents, account_id, to_account_id, category_id, note,
-      recurrence, weekday, day_of_month, month_of_year, interval_days,
-      original_currency, original_amount_cents,
-      created_at, updated_at, deleted_at,
-      last_caught_up_day, exclude_from_budget, reimburse_status
-    ) VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,NULL,?,?,?)`,
-    [
-      id,
-      input.type,
-      /*
-       * ★ 周期的 amount_cents 是「原币金额」★
-       *   模板还没有发生日，不能提前折算；真正乘汇率在
-       *   recordCycleForDay() 里按发生日汇率做。
-       *   original_currency / original_amount_cents 必须一起落库，
-       *   否则外币周期会被当成人民币模板补记（$20 → ¥20）。
-       */
-      Math.round(Number(input.amount_cents)),
-      input.account_id,
-      input.type === 'transfer' ? input.to_account_id : null,
-      input.type === 'transfer' ? null : (input.category_id || null),
-      input.note || '',
-      input.recurrence,
-      ['weekly', 'biweekly'].includes(input.recurrence) ? (Number(input.weekday) || 1) : null,
-      ['monthly', 'yearly'].includes(input.recurrence) ? (Number(input.day_of_month) || 1) : null,
-      input.recurrence === 'yearly' ? (Number(input.month_of_year) || 1) : null,
-      input.recurrence === 'interval' ? (Number(input.interval_days) || 1) : null,
-      input.original_currency || null,
-      input.original_amount_cents === null || input.original_amount_cents === undefined
-        ? null
-        : Math.round(Number(input.original_amount_cents)),
-      now,
-      now,
-      toDayKey(), // 游标初始化为今天：创建当天是否记，交给弹窗决定；历史不回补
-      /*
-       * 报销 / 预算标记（v22）
-       * ★ 只有支出才存 ★
-       *   收入/转账没有预算额度概念、也不可能报销；
-       *   硬存上去会让补记出来的流水带着无意义的标记。
-       */
-      input.type === 'expense' && input.exclude_from_budget ? 1 : 0,
-      input.type === 'expense' ? (Number(input.reimburse_status) || 0) : 0
-    ]
-  )
+  await transaction(async () => {
+    await execute(
+      `INSERT INTO cycle (
+        id, type, amount_cents, account_id, to_account_id, category_id, note,
+        recurrence, weekday, day_of_month, month_of_year, interval_days,
+        original_currency, original_amount_cents,
+        created_at, updated_at, deleted_at,
+        last_caught_up_day, exclude_from_budget, reimburse_status
+      ) VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,NULL,?,?,?)`,
+      [
+        id,
+        input.type,
+        /*
+         * ★ 周期的 amount_cents 是「原币金额」★
+         *   模板还没有发生日，不能提前折算；真正乘汇率在
+         *   recordCycleForDay() 里按发生日汇率做。
+         *   original_currency / original_amount_cents 必须一起落库，
+         *   否则外币周期会被当成人民币模板补记（$20 → ¥20）。
+         */
+        Math.round(Number(input.amount_cents)),
+        input.account_id,
+        input.type === 'transfer' ? input.to_account_id : null,
+        input.type === 'transfer' ? null : (input.category_id || null),
+        input.note || '',
+        input.recurrence,
+        ['weekly', 'biweekly'].includes(input.recurrence) ? (Number(input.weekday) || 1) : null,
+        ['monthly', 'yearly'].includes(input.recurrence) ? (Number(input.day_of_month) || 1) : null,
+        input.recurrence === 'yearly' ? (Number(input.month_of_year) || 1) : null,
+        input.recurrence === 'interval' ? (Number(input.interval_days) || 1) : null,
+        input.original_currency || null,
+        input.original_amount_cents === null || input.original_amount_cents === undefined
+          ? null
+          : Math.round(Number(input.original_amount_cents)),
+        now,
+        now,
+        toDayKey(), // 游标初始化为今天：创建当天是否记，交给弹窗决定；历史不回补
+        /*
+         * 报销 / 预算标记（v22）
+         * ★ 只有支出才存 ★
+         *   收入/转账没有预算额度概念、也不可能报销；
+         *   硬存上去会让补记出来的流水带着无意义的标记。
+         */
+        input.type === 'expense' && input.exclude_from_budget ? 1 : 0,
+        input.type === 'expense' ? (Number(input.reimburse_status) || 0) : 0
+      ]
+    )
+    // 周期模板标签：和周期行同一个事务，避免只存一半
+    await syncCycleTags(id, input.tag_ids)
+  })
 
   return getCycle(id)
 }
@@ -286,7 +344,12 @@ export async function updateCycle(id, patch) {
   assign('updated_at', Date.now())
   params.push(id)
 
-  await execute(`UPDATE cycle SET ${fields.join(', ')} WHERE id = ?`, params)
+  await transaction(async () => {
+    await execute(`UPDATE cycle SET ${fields.join(', ')} WHERE id = ?`, params)
+    if (patch.tag_ids !== undefined) {
+      await syncCycleTags(id, patch.tag_ids)
+    }
+  })
   return getCycle(id)
 }
 
@@ -294,7 +357,11 @@ export async function updateCycle(id, patch) {
  * 删除周期（软删除）。已产生的流水保留，只是不再关联新流水。
  */
 export async function deleteCycle(id) {
-  await execute('UPDATE cycle SET deleted_at = ?, updated_at = ? WHERE id = ?', [Date.now(), Date.now(), id])
+  await transaction(async () => {
+    await execute('UPDATE cycle SET deleted_at = ?, updated_at = ? WHERE id = ?', [Date.now(), Date.now(), id])
+    // 周期模板删了，标签关联也一起清掉；已生成的流水标签不受影响
+    await execute('DELETE FROM txn_tag WHERE txn_id = ?', [id])
+  })
   return true
 }
 
@@ -570,6 +637,8 @@ export async function recordCycleForDay(id, day) {
     to_account_id: c.type === 'transfer' ? c.to_account_id : null,
     category_id: c.type === 'transfer' ? null : c.category_id,
     note: c.note || '',
+    // 周期模板标签跟着每一次补记一起落到流水
+    tag_ids: Array.isArray(c.tag_ids) ? c.tag_ids : [],
     occurred_day: day,
     cycle_id: id,
     // 外币快照（拿到汇率才写，否则保持 NULL = 人民币）
