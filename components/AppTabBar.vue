@@ -23,7 +23,7 @@
       <!-- 左：tab pill -->
       <view class="tabbar" :style="barStyle">
         <!-- ★ 滑块必须在 tab-item 之前渲染 ★
-             它在每个 tab 里绝对定位、z-index 低于图标文字，
+             它在每个 tab 里绝对定位、z-index 低于图标，
              靠 transform 横向位移到当前 tab 下面（见 .tab-slider）。
              放在后面也能显示，但会盖住图标，所以顺序有讲究。 -->
         <view class="tab-slider" :style="sliderStyle" />
@@ -33,6 +33,7 @@
           :key="item.name"
           class="tab-item"
           :class="{ active: item.active }"
+          :aria-label="item.text"
           @click="onTabClick(item)"
         >
           <image
@@ -40,9 +41,6 @@
             :src="iconOf(item)"
             mode="aspectFit"
           />
-          <text class="tab-text" :style="{ color: item.active ? primaryColor : fontColor }">
-            {{ item.text }}
-          </text>
         </view>
       </view>
 
@@ -197,9 +195,6 @@ export default {
     hideNativeTabBar()
     syncPageBackground()
     watch(() => settingStore.isDark, syncPageBackground)
-
-    /** 未选中态的文字色：跟着深浅模式走，与 theme.json 的 tabFontColor 一致 */
-    const fontColor = computed(() => (settingStore.isDark ? '#A1A1A6' : '#646566'))
 
     /**
      * 底栏玻璃质感：只负责传「颜色变量」，样式规则在 CSS 里。
@@ -503,7 +498,7 @@ export default {
     })
 
     return {
-      items, primaryColor, fontColor, barStyle, ringStyle, sliderStyle, pressing,
+      items, primaryColor, barStyle, ringStyle, sliderStyle, pressing,
       hostStyle,
       visuallyHidden,
       iconOf, onTabClick,
@@ -570,15 +565,13 @@ export default {
  *   曲率 = 直径的一半。pill 用 999rpx 后半径也自动等于高度的一半，
  *   两端正好是半圆，和圆按钮的弧度看起来才是一套的。
  *
- * ★ 高度 128rpx ★
- *   96rpx 那版偏扁，像「一条横杠」，不好看。
- *   128rpx 能容下 48rpx 图标 + 24rpx 文字 + 上下留白，
- *   视觉上更挺、更有分量，也更像一块「浮起来的托盘」。
+ * ★ 高度 96rpx（用户要求降低）★
+ *   去掉文字后不再需要「48 图标 + 24 文字 + 留白」的空间，
+ *   只留图标和上下呼吸位，整体比原来矮 32rpx。
  *
  * ★ 宽度 560rpx（不撑满，但也不抠）★
- *   4 格各 136rpx，图标文字都不挤；
+ *   4 格各 136rpx，图标居中不挤；
  *   屏幕两侧仍留出背景，保持悬浮感。
- *   上一版 420rpx 太紧凑了。
  */
 .tabbar {
   position: relative;
@@ -586,7 +579,7 @@ export default {
   flex-shrink: 0;
   display: flex;
   align-items: center;
-  height: 128rpx;
+  height: 96rpx;
   border-radius: 999rpx;
   border-width: 1rpx;
   border-style: solid;
@@ -644,10 +637,10 @@ export default {
  * ★ 定位用 left（内联 style 提供）★
  *   `10rpx + 序号 × 单格宽`，单格宽 = (pill 宽 - 左右 padding) / 4。
  *
- * ★ 尺寸：宽度正好一格，高度 116rpx ★
- *   128 格高上下各留 6rpx 呼吸，饱满但不顶边。
+ * ★ 尺寸：宽度正好一格，高度 84rpx ★
+ *   96 格高上下各留 6rpx 呼吸，饱满但不顶边。
  *
- * z-index 必须低于 .tab-item，否则会盖住图标和文字。
+ * z-index 必须低于 .tab-item，否则会盖住图标。
  */
 .tab-slider {
   position: absolute;
@@ -656,8 +649,8 @@ export default {
   /* 单格宽 = (pill 宽 - 左右 padding) / 4 */
   width: calc((560rpx - 20rpx) / 4);
   /* 高度几乎铺满整格，只留 6rpx 呼吸 */
-  height: 116rpx;
-  margin-top: -58rpx;
+  height: 84rpx;
+  margin-top: -42rpx;
   /*
    * 全圆角胶囊：半径自动等于高度一半，两端是完整半圆，
    * 与外面胶囊的端部弧度是同一套语言。
@@ -681,17 +674,17 @@ export default {
   align-items: center;
   justify-content: center;
   height: 100%;
-  /* 点击反馈由文字/图标变色体现，不做缩放，避免抖动 */
+  /* 点击反馈由图标透明度 / 缩放体现，不做整块缩放，避免抖动 */
 }
 
 /*
  * 图标尺寸
  * ★ 48rpx ≈ 24px ★
- *   底栏加高后图标也跟着放大，否则会显得空。
+ *   去掉文字后图标是唯一内容，48rpx 在 96rpx 的胶囊里上下留白正好。
  *   原生素材是 81px 画布，缩到 48rpx 仍然清晰。
  *
  * ★ 硬切，无过渡 ★
- *   用户要求「删除滑块动效，硬切即可」，所以图标/文字也不再做
+ *   用户要求「删除滑块动效，硬切即可」，所以图标也不再做
  *   淡入淡出与缩放：切 tab 时颜色和图标立即切换到位。
  *   未选中态略淡、略小，选中态恢复 —— 这个静态层级差保留，
  *   它不产生动画，只是让选中项更突出。
@@ -709,30 +702,23 @@ export default {
   transform: scale(1);
 }
 
-.tab-text {
-  font-size: 24rpx;
-  line-height: 1;
-  margin-top: 8rpx;
-  pointer-events: none;
-}
-
 /* ------------------------------------------------------ + 按钮 */
 
 /*
  * ★ 形状不变：还是圆形 ★
  *   它是**独立的一块**，不和左边 pill 连成一条。
- *   直径与 pill 高度相同（128rpx），所以两块上下齐平。
+ *   直径与 pill 高度相同（96rpx），所以两块上下齐平。
  *
  * ★ 圆角与 pill 的统一关系 ★
- *   border-radius: 50% 时，半径 = 128 / 2 = 64rpx。
- *   pill 用 999rpx 封顶后半径同样是「高度的一半」= 64rpx。
+ *   border-radius: 50% 时，半径 = 96 / 2 = 48rpx。
+ *   pill 用 999rpx 封顶后半径同样是「高度的一半」= 48rpx。
  *   两者曲率相同，看起来才是一套的 —— 改这里的高度时，
  *   pill 的 999rpx 会自动跟着对齐，无需同步改数字。
  */
 .tab-add {
   position: relative;
-  width: 128rpx;
-  height: 128rpx;
+  width: 96rpx;
+  height: 96rpx;
   border-radius: 50%;
   display: flex;
   align-items: center;
@@ -751,7 +737,7 @@ export default {
 
 .add-icon {
   color: #ffffff;
-  font-size: 64rpx;
+  font-size: 56rpx;
   font-weight: 300;
   line-height: 1;
   margin-top: -4rpx;
@@ -767,8 +753,8 @@ export default {
   position: absolute;
   top: 0;
   left: 0;
-  width: 128rpx;
-  height: 128rpx;
+  width: 96rpx;
+  height: 96rpx;
   z-index: 1;
   pointer-events: none;
 }
@@ -777,7 +763,7 @@ export default {
   width: 100%;
   height: 100%;
   border-radius: 50%;
-  -webkit-mask: radial-gradient(circle, transparent 70rpx, #000 72rpx);
-  mask: radial-gradient(circle, transparent 70rpx, #000 72rpx);
+  -webkit-mask: radial-gradient(circle, transparent 52rpx, #000 54rpx);
+  mask: radial-gradient(circle, transparent 52rpx, #000 54rpx);
 }
 </style>
