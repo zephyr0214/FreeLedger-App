@@ -64,10 +64,12 @@ export function parseInline(text) {
  * 把 markdown 文本渲染成分片数组。
  *
  * 分片结构：
- *   { type: 'h',   level: 2, text, segments }   标题
- *   { type: 'p',   text, segments }              段落
- *   { type: 'li',  text, segments, marker }     列表项
- *   { type: 'ul',  items: [...] }                列表组
+ *   { type: 'h',     level: 2, text, segments }   标题
+ *   { type: 'p',     text, segments }              段落
+ *   { type: 'li',    text, segments, marker }     列表项
+ *   { type: 'ul',    items: [...] }                列表组
+ *   { type: 'quote', text, segments }              引用（> 开头）
+ *   { type: 'table', header, rows, align }         表格
  *
  * @param {string} md markdown 文本
  * @returns {Array} 分片数组
@@ -97,13 +99,15 @@ export function renderMarkdown(md) {
     listItems = []
   }
 
-  for (const raw of lines) {
-    const line = raw.trim()
+  let i = 0
+  while (i < lines.length) {
+    const line = lines[i].trim()
 
     // 空行 = 段落结束
     if (!line) {
       flushParagraph()
       flushList()
+      i++
       continue
     }
 
@@ -119,6 +123,68 @@ export function renderMarkdown(md) {
         text,
         segments: parseInline(text)
       })
+      i++
+      continue
+    }
+
+    /*
+     * 引用：连续的 > 行合成一个块。
+     * 模型常用它放「一句话结论 / 提醒」，不处理的话会把 > 原样显示出来。
+     */
+    if (/^>\s?/.test(line)) {
+      flushParagraph()
+      flushList()
+      const quoteLines = []
+      while (i < lines.length && /^\s*>/.test(lines[i])) {
+        quoteLines.push(lines[i].replace(/^\s*>\s?/, '').trim())
+        i++
+      }
+      const text = quoteLines.filter(Boolean).join('\n').trim()
+      if (text) {
+        blocks.push({ type: 'quote', text, segments: parseInline(text) })
+      }
+      continue
+    }
+
+    /*
+     * 表格：
+     *   | 分类 | 金额 |
+     *   | --- | ---: |
+     *   | 餐饮 | 1200 |
+     *
+     * 表头下一行必须是分隔线（--- / :---: / ---:）；
+     * 只有 | 没有分隔线时仍按普通段落处理，避免把句子误判成表。
+     */
+    if (line.includes('|') && i + 1 < lines.length && isTableSeparator(lines[i + 1])) {
+      flushParagraph()
+      flushList()
+      const headerCells = splitTableRow(line)
+      const sepCells = splitTableRow(lines[i + 1])
+      const align = sepCells.map((c) => {
+        const left = c.startsWith(':')
+        const right = c.endsWith(':')
+        if (left && right) return 'center'
+        if (right) return 'right'
+        return 'left'
+      })
+      i += 2
+      const rows = []
+      while (i < lines.length) {
+        const rowLine = lines[i].trim()
+        if (!rowLine || !rowLine.includes('|')) break
+        if (isTableSeparator(rowLine)) {
+          i++
+          continue
+        }
+        rows.push(splitTableRow(rowLine))
+        i++
+      }
+      blocks.push({
+        type: 'table',
+        header: headerCells.map((text) => ({ text, segments: parseInline(text) })),
+        rows: rows.map((cells) => cells.map((text) => ({ text, segments: parseInline(text) }))),
+        align
+      })
       continue
     }
 
@@ -128,16 +194,35 @@ export function renderMarkdown(md) {
       flushParagraph()
       const text = li[1].trim()
       listItems.push({ text, segments: parseInline(text) })
+      i++
       continue
     }
 
     // 普通行：并入当前段落
     flushList()
     paragraph.push(line)
+    i++
   }
 
   flushParagraph()
   flushList()
 
   return blocks
+}
+
+/** 表格一行 -> 单元格文本数组（去掉首尾的 |） */
+function splitTableRow(line) {
+  return String(line || '')
+    .trim()
+    .replace(/^\|/, '')
+    .replace(/\|$/, '')
+    .split('|')
+    .map((c) => c.trim())
+}
+
+/** 是否是表格分隔行：每个单元格都是 --- / :--- / ---: / :---: */
+function isTableSeparator(line) {
+  const cells = splitTableRow(line)
+  if (cells.length === 0) return false
+  return cells.every((c) => /^:?-{3,}:?$/.test(c))
 }

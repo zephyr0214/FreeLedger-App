@@ -1728,34 +1728,40 @@ export async function askFinance(history, summary, opt = {}) {
     ? `
 5. 如果回答涉及「构成 / 占比 / 排名 / 趋势」这类适合看图的内容，在 charts 数组里给出图表规格。
    可用的图表类型只有三种：
-   - {"type":"donut","dimension":"category","metric":"expense","title":"本月支出构成"}
+   - {"type":"donut","dimension":"category","metric":"expense","title":"2025-11 支出构成"}
        环形图：按一级分类看构成
-   - {"type":"donut","dimension":"subcategory","metric":"expense","title":"本月支出明细"}
+   - {"type":"donut","dimension":"subcategory","metric":"expense","title":"2025-11 支出明细"}
        环形图：按二级分类看构成
-   - {"type":"donut","dimension":"category","metric":"income","title":"本月收入构成"}
+   - {"type":"donut","dimension":"category","metric":"income","title":"2025-11 收入构成"}
        用户问收入构成时，metric 必须填 income
-   - {"type":"bar","dimension":"category","metric":"expense","title":"各类消费对比"}
+   - {"type":"bar","dimension":"category","metric":"expense","title":"2025-11 各类消费对比"}
        条形图：分类之间比大小
-   - {"type":"trend","metric":"expense","title":"每日支出趋势"}
-       折线图：跟随当前对话区间（本月/上月/今年）
+   - {"type":"trend","metric":"expense","title":"2025-11 支出趋势"}
+       折线图：跟随本次查询区间（摘要里的 range）
    - {"type":"trend","metric":"expense","title":"近30天支出趋势","days":30}
        用户明确说「近 N 天」时才填 days（7~90）
    metric 只能是 "expense" 或 "income"；没提就填 "expense"。
-   days 只在用户说「近 N 天 / 最近 N 天」时填；问本月、上月、今年时不要填。
+   **title 要用摘要里的 range 开头**，不要固定写「本月」。
+   days 只在用户说「近 N 天 / 最近 N 天」时填；区间已经由程序解析好了，其它情况不要填。
    最多给 2 张图。没有必要时就给空数组 []。`
     : `
 5. 不要生成图表，charts 一律给空数组 []。`
 
   const system = `你是一个个人记账助手。请基于下面这份账务摘要回答用户的问题。
 
+本次查询区间：${summary.range || '见摘要'}
 摘要数据（JSON）：
 ${JSON.stringify(summary)}
 
 回答要求：
+0. 摘要里的 range 是程序按用户问题解析出的**实际区间**（可能是某个月、某一年、
+   最近 N 天、某个节日到年底，或任意起止日）。回答涉及时间时必须用这个区间，
+   不要默认说成「本月」，也不要自己改区间。
 1. 用简洁的中文口语回答，**先给结论，再给依据**。
 2. 涉及金额时用「元」为单位，保留到小数点后两位。
 3. 如果摘要里没有用户问的数据，如实说「当前数据里没有这部分信息」，不要编造。
 4. 回答要有分析深度：能对比就对比（环比、占比、异常值），能指出趋势就指出趋势，
+   trend 里的 bucket 说明是「按天」还是「按月」分桶，不要把所有 label 都当成日。
    能给出结构化的建议就给出，但**不要道德说教**，不要说「建议你节约」这类空话。
 5. 可以用 markdown 排版（## 标题、- 列表、**加粗**），让回答更清楚易读。
 6. **只输出一个 JSON 对象**，不要在 JSON 前后加任何解释文字、不要用 markdown 代码块包裹。

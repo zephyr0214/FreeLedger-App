@@ -200,6 +200,32 @@ const numList = renderMarkdown('1. 第一\n2. 第二')
 check('数字列表被识别', numList[0].type, 'ul')
 check('数字列表有 2 项', numList[0].items.length, 2)
 
+/* ------------------------------------------ 引用 / 表格 */
+
+const quote = renderMarkdown('> 本月支出偏高\n> 餐饮占了四成')
+check('引用块被识别', quote[0].type, 'quote')
+check('连续引用合并成一块', quote[0].text, '本月支出偏高\n餐饮占了四成')
+
+const quoteBold = renderMarkdown('> **结论**：本月偏高')
+check('引用里的加粗也解析', quoteBold[0].segments.some((s) => s.bold && s.text === '结论'), true)
+
+const table = renderMarkdown([
+  '| 分类 | 金额 | 占比 |',
+  '| --- | ---: | :---: |',
+  '| 餐饮 | 1200 | 42% |',
+  '| 交通 | **300** | 10% |'
+].join('\n'))
+check('表格被识别', table[0].type, 'table')
+check('表头 3 列', table[0].header.length, 3)
+check('表体 2 行', table[0].rows.length, 2)
+check('表头文字', table[0].header.map((c) => c.text), ['分类', '金额', '占比'])
+check('列对齐', table[0].align, ['left', 'right', 'center'])
+check('单元格文字', table[0].rows[0].map((c) => c.text), ['餐饮', '1200', '42%'])
+check('单元格里的加粗', table[0].rows[1][1].segments.some((s) => s.bold && s.text === '300'), true)
+
+check('只有 | 没有分隔线 → 仍是段落',
+  renderMarkdown('餐饮 | 交通 | 购物')[0].type, 'p')
+
 // 多段落
 const multi = renderMarkdown('第一段\n\n第二段')
 check('空行分出两段', multi.length, 2)

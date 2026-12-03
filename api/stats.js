@@ -2258,13 +2258,15 @@ export async function getAiSummary(monthKey) {
  *   avgPerDay:number,avgPerTxn:number,txnCount:number,
  *   top:Array<{amount:number,cat:string,note:string}>,budgets:Array<{name:string,percent:number,over:boolean}>}>}
  */
-export async function getAiSummaryRange(range, label = '') {
+export async function getAiSummaryRange(range, label = '', type = 'expense') {
+  const metric = type === 'income' ? 'income' : 'expense'
   const [overview, cats, accounts, averages, top, budgets] = await Promise.all([
     getOverviewRange(range),
-    getCategoryStatsRange(range, 'expense'),
-    getAccountStatsRange(range, 'expense'),
-    getAveragesRange(range),
-    getTopExpensesRange(range, 5),
+    getCategoryStatsRange(range, metric),
+    getAccountStatsRange(range, metric),
+    getAveragesRange(range, metric),
+    // 最高的几笔只对支出有意义；问收入时不硬凑一个「最高收入」
+    metric === 'expense' ? getTopExpensesRange(range, 5) : Promise.resolve([]),
     getBudgetUsageRange(range)
   ])
 

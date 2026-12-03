@@ -188,7 +188,8 @@ console.log('=== AI 图表合计在 Top N 之前算 ===')
   check('先算全量合计', /const total = all\.reduce/.test(src), true)
   check('再截断 Top N', /const list = all\s*\.slice\(0, spec\.limit\)/.test(src), true)
   check('环形图接收 total', /total: data\.total/.test(read('pages/ai/chat.vue')), true)
-  check('月度范围传 monthKey', /const scope = \{ monthKey: thisMonth \}/.test(read('pages/ai/chat.vue')), true)
+  check('整月范围传 monthKey',
+    /r\.monthKey\s*\n?\s*\?\s*\{ monthKey: r\.monthKey \}/.test(read('pages/ai/chat.vue')), true)
 }
 
 /* ---------------------------------------------------- 1. 外币周期持久化 */

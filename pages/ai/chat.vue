@@ -91,6 +91,49 @@
                       </text>
                     </view>
                   </view>
+
+                  <!-- 引用 -->
+                  <view v-else-if="blk.type === 'quote'" class="md-quote">
+                    <text class="md-quote-text">
+                      <text
+                        v-for="(seg, si) in blk.segments"
+                        :key="si"
+                        :class="{ 'md-bold': seg.bold, 'md-code': seg.code }"
+                      >{{ seg.text }}</text>
+                    </text>
+                  </view>
+
+                  <!-- 表格 -->
+                  <view v-else-if="blk.type === 'table'" class="md-table">
+                    <view class="md-tr md-thead">
+                      <view
+                        v-for="(cell, ci) in blk.header"
+                        :key="ci"
+                        class="md-th"
+                        :style="{ textAlign: blk.align[ci] || 'left' }"
+                      >
+                        <text
+                          v-for="(seg, si) in cell.segments"
+                          :key="si"
+                          :class="{ 'md-bold': seg.bold, 'md-code': seg.code }"
+                        >{{ seg.text }}</text>
+                      </view>
+                    </view>
+                    <view v-for="(row, ri) in blk.rows" :key="ri" class="md-tr">
+                      <view
+                        v-for="(cell, ci) in row"
+                        :key="ci"
+                        class="md-td"
+                        :style="{ textAlign: blk.align[ci] || 'left' }"
+                      >
+                        <text
+                          v-for="(seg, si) in cell.segments"
+                          :key="si"
+                          :class="{ 'md-bold': seg.bold, 'md-code': seg.code }"
+                        >{{ seg.text }}</text>
+                      </view>
+                    </view>
+                  </view>
                 </view>
               </template>
 
@@ -184,16 +227,16 @@ import AppDialog from '@/components/AppDialog.vue'
 import UpdateDialog from '@/components/UpdateDialog.vue'
 import { useSettingStore } from '@/stores/setting.js'
 import { useAccountStore } from '@/stores/account.js'
-import { useTransactionStore } from '@/stores/transaction.js'
 import {
-  getAiSummary, getOverview, getMonthComparison, getDailyTrendRange,
-  getCategoryStatsRange, getSubCategoryStatsRange
+  getAiSummaryRange, getOverview, getPeriodComparison,
+  getDailyTrendRange, getSubCategoryStatsRange
 } from '@/api/stats.js'
 import { askFinance } from '@/api/aiParse.js'
 import { normalizeChartSpec, fetchChartData } from '@/api/aiChartData.js'
 import { renderMarkdown } from '@/utils/markdown.js'
 import { buildAiChartUri } from '@/utils/aiChart.js'
-import { toMonthKey, toDayKey, shiftDay } from '@/utils/date.js'
+import { resolveAiDateRange } from '@/utils/aiDateRange.js'
+import { toMonthKey, toDayKey } from '@/utils/date.js'
 import { confirmDialog } from '@/utils/dialog.js'
 
 const HISTORY_KEY = 'aiChatHistory'
@@ -219,7 +262,6 @@ export default {
   setup() {
     const settingStore = useSettingStore()
     const accountStore = useAccountStore()
-    const txnStore = useTransactionStore()
 
     const messages = ref([])
     const draft = ref('')
@@ -266,81 +308,49 @@ export default {
     /* ---------------------------------------------------- 构造数据包 */
 
     /**
-     * 根据问题类型决定给模型哪些数据。
+     * 按问题解析区间，再取该区间的聚合数据。
      *
-     * ★ 为什么给这么多 ★
-     *   「分析透彻」的前提是模型看得到足够的数据。
-     *   以前只给月度聚合，模型看不到「每天怎么花的」、
-     *   也看不到二级分类的细分 ——
-     *   再强的推理也分析不出数据里没有的东西。
+     * ★ 第一步：把「去年双十一」「最近三个月」「2025 年 3 到 5 月」
+     *   这类说法统一解析成起止日（见 utils/aiDateRange.js）；
+     * ★ 第二步：用同一个区间去查总账、趋势、分类细分和环比；
+     * ★ 第三步：图表也跟随这个区间，文字和图表不会各查一段时间。
      *
-     *   现在补上：
-     *     · 每日趋势（看波动、看出哪天异常）
-     *     · 二级分类细分（哪一细分最花钱）
-     *     · 环比对比（和上个月比）
-     *   全部是**聚合数据**，不含单笔流水明细。
+     * 全部是**聚合数据**，不含单笔流水明细。
      */
     async function buildContext(question) {
       const q = String(question)
-      const thisMonth = toMonthKey()
-      const today = toDayKey()
-
-      // 周报：最近 7 天
-      if (/周|七天|最近7天|这周/.test(q)) {
-        const start = shiftDay(today, -6)
-        const sum = await txnStore.list({ startDay: start, endDay: today, limit: 500 })
-        const overview = await getOverview(thisMonth)
-
-        let expense = 0
-        let income = 0
-        const byCat = {}
-        for (const t of sum) {
-          if (t.type === 'expense') {
-            expense += t.amount_cents
-            const k = t.category_name || '未分类'
-            byCat[k] = (byCat[k] || 0) + t.amount_cents
-          } else if (t.type === 'income') {
-            income += t.amount_cents
-          }
-        }
-
-        return {
-          range: `${start} 至 ${today}`,
-          rangeType: 'week',
-          expense: Math.round(expense / 100),
-          income: Math.round(income / 100),
-          balance: Math.round((income - expense) / 100),
-          txnCount: sum.length,
-          categories: Object.entries(byCat)
-            .sort((a, b) => b[1] - a[1])
-            .slice(0, 6)
-            .map(([name, cents]) => ({ name, amount: Math.round(cents / 100) })),
-          monthExpenseSoFar: Math.round(overview.monthExpense / 100)
-        }
-      }
-
-      // 月报 / 默认：整月聚合 + 趋势 + 二级细分 + 环比
-      const summary = await getAiSummary(thisMonth)
-      const comparison = await getMonthComparison(thisMonth)
+      const now = new Date()
+      const todayKey = toDayKey(now)
+      const r = resolveAiDateRange(q, { today: now })
       /*
-       * ★ 统计层只认字符串日期，不认 Date 对象 ★
-       *   monthRange() 返回 {start: Date, end: Date}，stats.js 的
-       *   normalizeRange() 读不到 startDay/endDay/monthKey，会把区间
-       *   当成「不限时间」—— AI 就会拿全部历史回答「本月」。
-       *   这里直接传 monthKey，让 expandRange() 补成当月首尾日。
+       * ★ 统计层只认字符串日期 ★
+       *   整月给 monthKey（走索引、和统计页口径一致）；
+       *   其它区间给 startDay / endDay。
        */
-      const scope = { monthKey: thisMonth }
+      const scope = r.monthKey
+        ? { monthKey: r.monthKey }
+        : { startDay: r.startDay, endDay: r.endDay }
+      /*
+       * 问收入时，分类 / 账户 / 笔均都取收入口径；
+       * 没提就按支出口径（记账里支出更常见）。
+       */
+      const metric = /收入|赚|进账|入账|收到|到账/.test(q) ? 'income' : 'expense'
 
-      // 每日趋势（本月）
-      const trend = await getDailyTrendRange(scope)
-      const daily = (trend || []).map((t) => ({
-        day: t.label,
+      const [summary, trendRaw, subs, cmp] = await Promise.all([
+        getAiSummaryRange(scope, r.label, metric),
+        getDailyTrendRange(scope),
+        getSubCategoryStatsRange(scope, metric),
+        getPeriodComparison(scope, { mode: 'mom', type: metric })
+      ])
+
+      const trend = (trendRaw || []).map((t) => ({
+        label: t.label,
+        // 区间长时后端按天 / 按月分桶，告诉模型单位，别把「1」当 1 号
+        bucket: t.bucket,
         expense: Math.round((Number(t.expense) || 0) / 100),
         income: Math.round((Number(t.income) || 0) / 100)
       }))
 
-      // 二级分类细分（本月支出 Top 8）
-      const subs = await getSubCategoryStatsRange(scope, 'expense')
       const subCategories = (subs || [])
         .filter((s) => Number(s.amount) > 0)
         .slice(0, 8)
@@ -350,23 +360,51 @@ export default {
           count: Number(s.count) || 0
         }))
 
-      return {
+      const pct = (cur, prev) => {
+        const p = Number(prev) || 0
+        if (p <= 0) return null
+        return Math.round(((Number(cur) - p) / p) * 1000) / 10
+      }
+
+      const compare = cmp
+        ? {
+            prevStart: cmp.prevStart,
+            prevEnd: cmp.prevEnd,
+            prevExpense: Math.round(cmp.previous.expense / 100),
+            prevIncome: Math.round(cmp.previous.income / 100),
+            expenseChangePct: pct(cmp.current.expense, cmp.previous.expense),
+            incomeChangePct: pct(cmp.current.income, cmp.previous.income)
+          }
+        : null
+
+      const ctx = {
         ...summary,
-        range: thisMonth,
-        monthKey: thisMonth,
-        rangeType: 'month',
-        compare: {
-          expenseChangePct: comparison.expenseChangePct,
-          prevExpense: Math.round(comparison.prevExp / 100),
-          prevIncome: Math.round(comparison.prevInc / 100)
-        },
-        today: {
-          date: today,
-          expense: Math.round((await getOverview(thisMonth)).todayExpense / 100)
-        },
-        daily,
+        range: r.label,
+        rangeType: r.type,
+        startDay: r.startDay,
+        endDay: r.endDay,
+        monthKey: r.monthKey,
+        metric,
+        compare,
+        trend,
         subCategories
       }
+
+      /*
+       * 只有区间包含今天时才给「今日支出」，
+       * 问去年某个月时带一个今天的数字只会干扰模型。
+       */
+      if (r.startDay <= todayKey && todayKey <= r.endDay) {
+        try {
+          const ov = await getOverview(scope)
+          ctx.today = {
+            date: todayKey,
+            expense: Math.round((Number(ov.todayExpense) || 0) / 100)
+          }
+        } catch (e) {}
+      }
+
+      return ctx
     }
 
     /* ------------------------------------------------------ 图表渲染 */
@@ -398,9 +436,13 @@ export default {
         const spec = normalizeChartSpec(raw)
         if (!spec) continue
 
-        const scope = ctx && ctx.rangeType === 'week'
+        /*
+         * 图表跟文字用同一个区间：
+         *   整月有 monthKey → 用它；其它区间 → 用解析出的起止日。
+         */
+        const scope = ctx && ctx.startDay && ctx.endDay
           ? { startDay: ctx.startDay, endDay: ctx.endDay }
-          : { monthKey: ctx && ctx.monthKey ? ctx.monthKey : toMonthKey() }
+          : { monthKey: (ctx && ctx.monthKey) || toMonthKey() }
 
         let data
         try {
@@ -504,13 +546,8 @@ export default {
           allowCharts: aiChat.value.showCharts !== false
         })
 
-        // 图表：规格 → 本地取数 → 画成 SVG
-        const charts = await buildCharts(res.charts, {
-          rangeType: ctx.rangeType,
-          monthKey: ctx.month ? ctx.month : toMonthKey(),
-          startDay: ctx.range ? String(ctx.range).slice(0, 10) : '',
-          endDay: todayKey()
-        })
+        // 图表：规格 → 本地取数 → 画成 SVG（区间与本次回答完全一致）
+        const charts = await buildCharts(res.charts, ctx)
 
         messages.value.push({
           role: 'assistant',
@@ -545,11 +582,6 @@ export default {
         thinking.value = false
         await scrollToBottom()
       }
-    }
-
-    /** 今天的日期 key */
-    function todayKey() {
-      return toDayKey()
     }
 
     function askSuggestion(s) {
@@ -884,6 +916,70 @@ export default {
   line-height: 1.7;
   color: var(--app-text);
   word-break: break-word;
+}
+
+/* 引用：左侧主题色竖条 + 浅底，和正文区分开 */
+.md-quote {
+  margin: 8rpx 0;
+  padding: 14rpx 18rpx;
+  border-left: 6rpx solid var(--app-primary);
+  border-radius: 8rpx;
+  background-color: var(--app-card-2);
+}
+
+.md-quote-text {
+  font-size: 26rpx;
+  line-height: 1.7;
+  color: var(--app-text-2);
+  word-break: break-word;
+  white-space: pre-wrap;
+}
+
+/*
+ * 表格：每行 flex 等分，单元格内自动换行。
+ *
+ * ★ 为什么不用 scroll-view 横向滚动 ★
+ *   回答气泡只有屏幕的 86% 宽，横向滚动藏在气泡里很难发现；
+ *   AI 表格通常就 2~4 列，等分 + 换行足够读，也不会把行撑破。
+ */
+.md-table {
+  margin: 8rpx 0;
+  border: 1rpx solid var(--app-line);
+  border-radius: 12rpx;
+  overflow: hidden;
+}
+
+.md-tr {
+  display: flex;
+  align-items: stretch;
+  border-bottom: 1rpx solid var(--app-line);
+}
+
+.md-tr:last-child {
+  border-bottom: none;
+}
+
+.md-thead {
+  background-color: var(--app-card-2);
+}
+
+.md-th,
+.md-td {
+  flex: 1;
+  min-width: 0;
+  padding: 10rpx 12rpx;
+  font-size: 22rpx;
+  line-height: 1.5;
+  word-break: break-word;
+}
+
+.md-th {
+  font-weight: 600;
+  color: var(--app-text-2);
+}
+
+.md-td {
+  color: var(--app-text);
 }
 
 /* ---------------- 图表 ---------------- */
