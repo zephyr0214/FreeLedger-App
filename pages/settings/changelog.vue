@@ -45,30 +45,48 @@
           这里只负责渲染，不写任何文案 ——
           改日志只改那一个文件，不用碰模板。
       -->
-      <view v-for="(rel, ri) in releases" :key="rel.version" class="rel-card">
-        <view class="rel-head">
+      <view
+        v-for="(rel, ri) in releases"
+        :key="rel.version"
+        class="rel-card"
+        :class="{ 'is-collapsed': !isExpanded(rel.version) }"
+      >
+        <!--
+          版本头部：整行可点，右侧箭头负责展开 / 收起。
+          ★ 默认只展开当前版本（第一条），历史版本全部收起 ★
+            更新日志通常很长，用户进来主要看「这次更新了什么」；
+            历史版本按需展开，页面不会一屏铺满旧文案。
+        -->
+        <view class="rel-head" @click="toggleRelease(rel.version)">
           <view class="rel-version-wrap">
             <text class="rel-version">v{{ rel.version }}</text>
             <!-- 最新一版加个标记，用户一眼知道这次更新了什么 -->
             <text v-if="ri === 0" class="rel-badge" :style="{ color: primaryColor, backgroundColor: primaryColor + '1A' }">当前</text>
           </view>
-          <text class="rel-date">{{ rel.date }}</text>
+          <view class="rel-head-right">
+            <text class="rel-date">{{ rel.date }}</text>
+            <view class="rel-expand" :class="{ open: isExpanded(rel.version) }">
+              <LineIcon name="chevronDown" :size="14" :color="iconInk" />
+            </view>
+          </view>
         </view>
 
-        <view
-          v-for="(sec, si) in rel.sections"
-          :key="si"
-          class="rel-section"
-        >
-          <text class="rel-section-title">{{ sec.title }}</text>
-          <view class="rel-items">
-            <view
-              v-for="(line, li) in sec.items"
-              :key="li"
-              class="rel-item"
-            >
-              <text class="rel-dot" :style="{ color: primaryColor }">·</text>
-              <text class="rel-text">{{ line }}</text>
+        <view v-if="isExpanded(rel.version)" class="rel-body">
+          <view
+            v-for="(sec, si) in rel.sections"
+            :key="si"
+            class="rel-section"
+          >
+            <text class="rel-section-title">{{ sec.title }}</text>
+            <view class="rel-items">
+              <view
+                v-for="(line, li) in sec.items"
+                :key="li"
+                class="rel-item"
+              >
+                <text class="rel-dot" :style="{ color: primaryColor }">·</text>
+                <text class="rel-text">{{ line }}</text>
+              </view>
             </view>
           </view>
         </view>
@@ -90,26 +108,49 @@
 </template>
 
 <script>
-import { computed } from 'vue'
+import { computed, reactive } from 'vue'
 import PageNav from '@/components/PageNav.vue'
 import AppDialog from '@/components/AppDialog.vue'
 import UpdateDialog from '@/components/UpdateDialog.vue'
 import HeaderAction from '@/components/HeaderAction.vue'
+import LineIcon from '@/components/LineIcon.vue'
 import { useSettingStore } from '@/stores/setting.js'
 import { useUpdateStore } from '@/stores/update.js'
 import { RELEASES } from '@/utils/version.js'
 
 export default {
-  components: { PageNav, AppDialog, UpdateDialog, HeaderAction },
+  components: { PageNav, AppDialog, UpdateDialog, HeaderAction, LineIcon },
   setup() {
     const settingStore = useSettingStore()
     const updateStore = useUpdateStore()
 
     const primaryColor = computed(() => settingStore.primaryColor)
     const pageStyle = computed(() => settingStore.cssVars)
+    /** LineIcon 用 data URI，颜色必须是真实色值，不能传 CSS 变量 */
+    const iconInk = computed(() => (settingStore.isDark ? '#A1A1A6' : '#646566'))
 
     /** 更新日志（来自 utils/version.js，已按时间倒序） */
     const releases = RELEASES
+
+    /**
+     * 每个版本的展开状态。
+     *
+     * ★ 默认只展开当前版本 ★
+     *   第一条就是最新版（RELEASES 已倒序）；
+     *   其余历史版本全部收起，避免一进页面就被旧文案淹没。
+     */
+    const expandedMap = reactive({})
+    releases.forEach((rel, i) => {
+      expandedMap[rel.version] = i === 0
+    })
+
+    function isExpanded(version) {
+      return expandedMap[version] === true
+    }
+
+    function toggleRelease(version) {
+      expandedMap[version] = !expandedMap[version]
+    }
 
     /** 右上角：检查更新（手动，无新版/失败都有提示） */
     function onCheckUpdate() {
@@ -121,8 +162,8 @@ export default {
     }
 
     return {
-      settingStore, updateStore, primaryColor, pageStyle,
-      releases, onCheckUpdate, goBack
+      settingStore, updateStore, primaryColor, pageStyle, iconInk,
+      releases, isExpanded, toggleRelease, onCheckUpdate, goBack
     }
   }
 }
@@ -152,13 +193,45 @@ export default {
   margin-top: 16rpx;
 }
 
-/* 版本号 + 日期 */
+/* 版本号 + 日期 + 展开箭头 */
 .rel-head {
   display: flex;
   align-items: center;
   justify-content: space-between;
   padding-bottom: 18rpx;
   border-bottom: 1rpx solid var(--app-line);
+  gap: 16rpx;
+  -webkit-tap-highlight-color: transparent;
+}
+
+/* 收起的版本只留标题行，不再画一条多余的分隔线 */
+.rel-card.is-collapsed .rel-head {
+  padding-bottom: 0;
+  border-bottom: none;
+}
+
+.rel-head-right {
+  display: flex;
+  align-items: center;
+  gap: 14rpx;
+  flex-shrink: 0;
+}
+
+/* 展开箭头：小圆底 + 旋转；收起时朝下，展开时朝上 */
+.rel-expand {
+  width: 40rpx;
+  height: 40rpx;
+  border-radius: 50%;
+  background-color: var(--app-card-2);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  flex-shrink: 0;
+  transition: transform 0.2s ease;
+}
+
+.rel-expand.open {
+  transform: rotate(180deg);
 }
 
 .rel-version-wrap {

@@ -706,6 +706,19 @@ export default {
   transform: scale(0.94);
 }
 
+/*
+ * ★ 深色模式：阻止 WebView 对四个 tab 图标做不同的自动反色 ★
+ *   四个未选中图标本来都是同一个灰度 #A1A1A6，
+ *   但 Android WebView 的强制深色会按图片内容分别处理，
+ *   账户这种大面积实心图标会变亮、线条图标则变暗，看起来有色差。
+ *   声明 color-scheme: dark 后，这块图标被当作已经是深色内容，
+ *   不再参与自动反色，四个图标恢复同一灰度。
+ *   （和头像反色是同一类问题，见 App.vue 的 avatar 规则。）
+ */
+.wot-theme-dark .tab-icon {
+  color-scheme: dark;
+}
+
 .tab-item.active .tab-icon {
   opacity: 1;
   transform: scale(1);

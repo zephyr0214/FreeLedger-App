@@ -247,5 +247,23 @@ console.log('=== 头像不反色 / 查看全部有阴影 ===')
   check('「查看全部」胶囊有阴影', /\.section-more \{[^}]*box-shadow/.test(home), true)
 }
 
+console.log('=== 更新日志折叠 / 深色 tab 图标色差 ===')
+
+{
+  const log = read('pages/settings/changelog.vue')
+  check('默认只展开当前版本', /expandedMap\[rel\.version\] = i === 0/.test(log), true)
+  check('版本头部整行可点', /class="rel-head" @click="toggleRelease\(rel\.version\)"/.test(log), true)
+  check('头部右侧有展开箭头', /class="rel-expand"/.test(log) && /name="chevronDown"/.test(log), true)
+  check('展开状态控制内容显隐', /v-if="isExpanded\(rel\.version\)"/.test(log), true)
+  check('箭头展开时旋转', /\.rel-expand\.open[\s\S]{0,120}?rotate\(180deg\)/.test(log), true)
+
+  const tabbar = read('components/AppTabBar.vue')
+  check(
+    '深色 tab 图标声明 color-scheme: dark（消除自动反色色差）',
+    /\.wot-theme-dark \.tab-icon[\s\S]{0,160}?color-scheme: dark/.test(tabbar),
+    true
+  )
+}
+
 console.log(`\n=== 结果: ${pass} 通过 / ${fail} 失败 ===`)
 if (fail > 0) process.exit(1)
