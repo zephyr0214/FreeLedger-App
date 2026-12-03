@@ -4,7 +4,7 @@
 
 **隐私优先的本地记账 App · Privacy-first local bookkeeping app**
 
-[![platform](https://img.shields.io/badge/platform-Android-green)](#) [![framework](https://img.shields.io/badge/uni--app-Vue%203-42b883)](#) [![storage](https://img.shields.io/badge/storage-SQLite-blue)](#) [![version](https://img.shields.io/badge/version-1.26.3-orange)](#)
+[![platform](https://img.shields.io/badge/platform-Android-green)](#) [![framework](https://img.shields.io/badge/uni--app-Vue%203-42b883)](#) [![storage](https://img.shields.io/badge/storage-SQLite-blue)](#) [![version](https://img.shields.io/badge/version-1.26.4-orange)](#)
 
 [中文](#中文) | [English](#english)
 
@@ -47,7 +47,7 @@
 - 组件管理：统计页的十个面板可自定顺序与显隐，恩格尔系数的食品分类由自己选
 - 涨跌一律用上下箭头表示，双向柱状图按百分比幅度绘制（金额大的分类不代表涨得凶）
 - 恩格尔系数：食品支出占总支出的比例，「哪些分类算食品」由你自己勾选
-- AI 对话：问账、看趋势、出图表——**数字全部由本地 SQL 取数**，模型只输出图表规格，不给它编数字的机会
+- AI 对话：问账、看趋势、出图表——**数字全部由本地 SQL 取数**，模型只输出图表规格；可查看标签使用概况，以及支出 / 收入各自最高的几笔
 - 深度思考、图表均可开关
 
 **数据与外观**
@@ -167,7 +167,7 @@ All data lives in **on-device SQLite** — no account, no cloud, no upload. The 
 - Savings rate and budget execution: how much of your income you kept, and whether budgets held
 - Panel manager: reorder or hide the ten stat panels; pick which categories count as food for the Engel coefficient
 - Rises and falls are shown with arrows only; the two-way bars are drawn by percentage, not by amount
-- AI chat about your finances — **all numbers come from local SQL queries**; the model only outputs chart specs, so it can never make numbers up
+- AI chat about your finances — **all numbers come from local SQL queries**; the model only outputs chart specs. It can also read tag usage overviews and the largest expense / income transactions
 - Deep thinking and charts are both toggleable
 
 **Data & appearance**

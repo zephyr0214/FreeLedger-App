@@ -44,7 +44,7 @@
  *   scripts/test-version.mjs 会核对：
  *     manifest.json 是否同步、次版本号是否等于 SCHEMA_VERSION。
  */
-export const APP_VERSION = '1.26.3'
+export const APP_VERSION = '1.26.4'
 
 /**
  * 三段式版本号（兜底补零）
@@ -167,6 +167,20 @@ export const APP_VERSION_LABEL = `v${APP_VERSION}`
  *   日志是写给用户看的（「修复了…」）。
  */
 export const RELEASES = [
+  {
+    version: '1.26.4',
+    date: '2026-12-03',
+    schemaVersion: 26,
+    sections: [
+      {
+        title: '新增',
+        items: [
+          'AI 助手可以查看标签数据概况：本次区间的标签收支、结余与笔数，以及全部标签的数量、使用频率和归档情况',
+          'AI 助手可以查看支出与收入各自最高的几笔流水，回答中会带上金额、分类、账户和日期'
+        ]
+      }
+    ]
+  },
   {
     version: '1.26.3',
     date: '2026-12-03',
