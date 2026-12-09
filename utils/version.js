@@ -44,7 +44,7 @@
  *   scripts/test-version.mjs 会核对：
  *     manifest.json 是否同步、次版本号是否等于 SCHEMA_VERSION。
  */
-export const APP_VERSION = '1.26.4'
+export const APP_VERSION = '1.26.5'
 
 /**
  * 三段式版本号（兜底补零）
@@ -167,6 +167,19 @@ export const APP_VERSION_LABEL = `v${APP_VERSION}`
  *   日志是写给用户看的（「修复了…」）。
  */
 export const RELEASES = [
+  {
+    version: '1.26.5',
+    date: '2026-12-09',
+    schemaVersion: 26,
+    sections: [
+      {
+        title: '修复',
+        items: [
+          '修复主题外观页「深浅模式」与「图标样式」弹层无法通过侧滑 / 返回键收起'
+        ]
+      }
+    ]
+  },
   {
     version: '1.26.4',
     date: '2026-12-03',
