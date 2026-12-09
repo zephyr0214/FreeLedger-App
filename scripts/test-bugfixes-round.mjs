@@ -206,6 +206,23 @@ for (const file of allVue) {
 }
 check('所有含弹层的文件都已接入侧滑收起', missing, [])
 
+/*
+ * 主题外观页没有直接写 <wd-popup>：两个弹层都来自 OptionPickerSheet。
+ * 上面的扫描只认页面里的 wd-popup，会漏掉这种「子组件负责登记弹层」的页面。
+ * 用户反馈「主题外观页的两个弹层不能侧滑收起」，这里单独锁一下。
+ */
+const themePage = read('pages/settings/theme.vue')
+check(
+  '主题外观页有两个署名弹层',
+  (themePage.match(/<OptionPickerSheet/g) || []).length,
+  2
+)
+check(
+  '主题外观页接住侧滑 / 返回键交给弹层栈',
+  /onBackPress\(\(\) => handleBackPress\(\)\)/.test(themePage),
+  true
+)
+
 console.log('=== 已停用「来源 / 速记原文」===')
 const detail = read('pages/txn/detail.vue')
 // 只看代码行，注释里会提到这两个词来解释「为什么删」

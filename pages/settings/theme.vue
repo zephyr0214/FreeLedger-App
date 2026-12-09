@@ -186,6 +186,7 @@
 
 <script>
 import { ref, computed, watch } from 'vue'
+import { onBackPress } from '@dcloudio/uni-app'
 import PageNav from '@/components/PageNav.vue'
 import LineIcon from '@/components/LineIcon.vue'
 import CategoryGlyph from '@/components/CategoryGlyph.vue'
@@ -197,6 +198,7 @@ import { THEME_PRESETS, THEME_MODE } from '@/utils/theme.js'
 import { EMOJI_STYLES, emojiImageSrc } from '@/utils/emoji.js'
 import { cachedIconPath } from '@/utils/iconCache.js'
 import { TXN_ICON_SIZES, TXN_ICON_ROUNDS, txnIconSizeIndex } from '@/utils/txnIcon.js'
+import { handleBackPress } from '@/utils/layerStack.js'
 
 export default {
   components: { PageNav, LineIcon, CategoryGlyph, TxnIcon, OptionPickerSheet, UpdateDialog },
@@ -381,6 +383,12 @@ export default {
     async function setPreset(key) {
       await settingStore.setThemePreset(key)
     }
+
+    /**
+     * 侧滑返回 / 物理返回键：两个 OptionPickerSheet 都登记在弹层栈里，
+     * 这里必须接住返回事件，否则会直接退出页面、弹层还留在栈里。
+     */
+    onBackPress(() => handleBackPress())
 
     function goBack() {
       uni.navigateBack()
