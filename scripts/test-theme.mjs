@@ -14,9 +14,14 @@ import { readFileSync } from 'fs'
 import { join } from 'path'
 import {
   buildCssVars, buildWotCssVars, wotThemeClass, THEME_PRESETS,
+  CUSTOM_THEME_KEY, getPreset,
   isSystemDark, resolveDark, watchSystemTheme, THEME_MODE, applyNativeTheme,
   TABBAR_FONT_COLOR_LIGHT, TABBAR_FONT_COLOR_DARK
 } from '../utils/theme.js'
+import {
+  normalizeHex, hexToRgb, rgbToHex, rgbToHsv, hsvToRgb,
+  hexToHsv, hsvToHex, contrastText
+} from '../utils/color.js'
 
 let pass = 0
 let fail = 0
@@ -491,6 +496,55 @@ console.log('=== 原生层主题跟随 ===')
 
   delete globalThis.uni
   delete globalThis.plus
+}
+
+console.log('=== 自定义主题色 ===')
+
+{
+  check('短 hex 归一化成六位', normalizeHex('#abc'), '#AABBCC')
+  check('不带 # 也能归一化', normalizeHex('1989fa'), '#1989FA')
+  check('非法色返回空串', normalizeHex('nope'), '')
+  check('hex -> rgb', hexToRgb('#1989FA'), { r: 25, g: 137, b: 250 })
+  check('rgb -> hex', rgbToHex(25, 137, 250), '#1989FA')
+
+  const hsv = hexToHsv('#1989FA')
+  check('HSV 色相范围', hsv.h >= 0 && hsv.h <= 360, true)
+  check('HSV 饱和度范围', hsv.s >= 0 && hsv.s <= 1, true)
+  check('HSV 明度范围', hsv.v >= 0 && hsv.v <= 1, true)
+  check('HSV -> RGB 红色', hsvToHex(0, 1, 1), '#FF0000')
+  check('HSV -> RGB 绿色', hsvToHex(120, 1, 1), '#00FF00')
+  check('HSV -> RGB 蓝色', hsvToHex(240, 1, 1), '#0000FF')
+  check('HSV/RGB 往返一致', hsvToHex(hsv.h, hsv.s, hsv.v), '#1989FA')
+  check('深色背景用白字', contrastText('#1989FA'), '#FFFFFF')
+  check('浅色背景用深色字', contrastText('#FFF3E6'), '#323233')
+
+  const custom = getPreset(CUSTOM_THEME_KEY, '#AABBCC')
+  check('自定义预设 name', custom.name, '自定义')
+  check('自定义预设主色', custom.primary, '#AABBCC')
+  check('自定义预设有浅色底', /^#[0-9a-f]{6}$/i.test(custom.light), true)
+  check('自定义浅色底不等于主色', custom.light === custom.primary, false)
+
+  const customLight = parseVars(buildCssVars(CUSTOM_THEME_KEY, false, '#AABBCC'))
+  check('自定义主题 app 主色', customLight['--app-primary'], '#AABBCC')
+  check('自定义主题 wot 主色', customLight['--wot-color-theme'], '#AABBCC')
+  const customDark = parseVars(buildCssVars(CUSTOM_THEME_KEY, true, '#AABBCC'))
+  check('自定义主题深色主色仍生效', customDark['--app-primary'], '#AABBCC')
+  check('自定义主题深色高亮底带色相', /^rgba\(170,187,204,0\.22\)$/.test(customDark['--app-primary-light']), true)
+
+  // 页面 / 底栏接入
+  const themePage = readFileSync(join(process.cwd(), 'pages/settings/theme.vue'), 'utf-8')
+  check('主题页有自定义颜色入口', /class="custom-color-row"/.test(themePage), true)
+  check('主题页接入了颜色选择器', /<ColorPickerSheet/.test(themePage), true)
+  check('主题页点入口打开选择器', /openCustomPicker/.test(themePage), true)
+
+  const tabbar = readFileSync(join(process.cwd(), 'components/AppTabBar.vue'), 'utf-8')
+  check('自定义主题 tabBar 用遮罩染色', /tab-icon-mask/.test(tabbar), true)
+  check('自定义主题 tabBar 读取 CUSTOM_THEME_KEY', /CUSTOM_THEME_KEY/.test(tabbar), true)
+
+  const picker = readFileSync(join(process.cwd(), 'components/ColorPickerSheet.vue'), 'utf-8')
+  check('颜色选择器登记到弹层栈', /pushLayer/.test(picker), true)
+  check('颜色选择器有饱和度/明度区域', /class="cp-sv"/.test(picker), true)
+  check('颜色选择器有独立色相条', /class="cp-hue"/.test(picker), true)
 }
 
 console.log(`\n=== 结果: ${pass} 通过 / ${fail} 失败 ===`)

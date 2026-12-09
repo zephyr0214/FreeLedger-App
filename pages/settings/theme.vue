@@ -41,6 +41,22 @@
             >{{ p.name }}</text>
           </view>
         </view>
+
+        <!-- 自定义颜色：放在八套预设下方，点击打开 HSV 选择器 -->
+        <view
+          class="custom-color-row"
+          :class="{ active: isCustomTheme }"
+          @click="openCustomPicker"
+        >
+          <view class="custom-color-left">
+            <view class="custom-color-dot" :style="{ backgroundColor: customColor }" />
+            <view class="select-texts">
+              <text class="select-name">自定义颜色</text>
+              <text class="select-desc">{{ customColorDesc }}</text>
+            </view>
+          </view>
+          <text class="select-arrow">›</text>
+        </view>
       </view>
 
       <view class="section">
@@ -178,6 +194,12 @@
       :selected-key="settingStore.emojiStyle"
       @picked="onStylePicked"
     />
+    <ColorPickerSheet
+      v-model="showColorPicker"
+      title="自定义主题色"
+      :color="customColor"
+      @picked="onCustomColorPicked"
+    />
 
     <!-- 更新弹窗（全局提示：任何页面都能弹出，读同一份 store 状态） -->
     <UpdateDialog />
@@ -192,16 +214,17 @@ import LineIcon from '@/components/LineIcon.vue'
 import CategoryGlyph from '@/components/CategoryGlyph.vue'
 import TxnIcon from '@/components/TxnIcon.vue'
 import OptionPickerSheet from '@/components/OptionPickerSheet.vue'
+import ColorPickerSheet from '@/components/ColorPickerSheet.vue'
 import UpdateDialog from '@/components/UpdateDialog.vue'
 import { useSettingStore } from '@/stores/setting.js'
-import { THEME_PRESETS, THEME_MODE } from '@/utils/theme.js'
+import { THEME_PRESETS, THEME_MODE, CUSTOM_THEME_KEY } from '@/utils/theme.js'
 import { EMOJI_STYLES, emojiImageSrc } from '@/utils/emoji.js'
 import { cachedIconPath } from '@/utils/iconCache.js'
 import { TXN_ICON_SIZES, TXN_ICON_ROUNDS, txnIconSizeIndex } from '@/utils/txnIcon.js'
 import { handleBackPress } from '@/utils/layerStack.js'
 
 export default {
-  components: { PageNav, LineIcon, CategoryGlyph, TxnIcon, OptionPickerSheet, UpdateDialog },
+  components: { PageNav, LineIcon, CategoryGlyph, TxnIcon, OptionPickerSheet, ColorPickerSheet, UpdateDialog },
   setup() {
     const settingStore = useSettingStore()
 
@@ -232,6 +255,22 @@ export default {
 
     const showModeSheet = ref(false)
     const showStyleSheet = ref(false)
+    const showColorPicker = ref(false)
+
+    const isCustomTheme = computed(() => themePreset.value === CUSTOM_THEME_KEY)
+    const customColor = computed(() => settingStore.settings.themeCustomColor || '#1989FA')
+    const customColorDesc = computed(() =>
+      isCustomTheme.value ? `当前使用 ${customColor.value}` : '选择任意颜色作为主题色'
+    )
+
+    function openCustomPicker() {
+      showColorPicker.value = true
+    }
+
+    async function onCustomColorPicked(color) {
+      const ok = await settingStore.setCustomThemeColor(color)
+      if (ok) uni.showToast({ title: '已应用自定义颜色', icon: 'none' })
+    }
 
     const modeOptions = computed(() =>
       modes.map((m) => ({ key: m.key, label: m.name, desc: m.desc, icon: m.icon }))
@@ -395,8 +434,9 @@ export default {
     }
 
     return {
-      presets, themeMode, themePreset,
-      showModeSheet, showStyleSheet, modeOptions, currentMode, onModePicked,
+      presets, themeMode, themePreset, isCustomTheme, customColor, customColorDesc,
+      showModeSheet, showStyleSheet, showColorPicker, modeOptions, currentMode, onModePicked,
+      openCustomPicker, onCustomColorPicked,
       emojiStyles, emojiStyleOptions, currentStyle, onStylePicked, emojiPreview,
       txnIconSizes, txnSizeIndex, txnSizeLabel, previewIcons, txnPreviewDesc, sliderInactiveColor, sliderBlockColor,
       txnIconRounds, txnBgRoundIndex, txnBgRoundName,
@@ -628,6 +668,38 @@ export default {
 
 .preset-name {
   font-size: 22rpx;
+}
+
+/* 自定义颜色：八套预设下方单独一行 */
+.custom-color-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 20rpx;
+  margin-top: 16rpx;
+  padding: 22rpx 28rpx;
+  background-color: var(--app-card);
+  border: 2rpx solid transparent;
+  border-radius: 20rpx;
+}
+
+.custom-color-row.active {
+  border-color: var(--app-primary);
+}
+
+.custom-color-left {
+  display: flex;
+  align-items: center;
+  gap: 20rpx;
+  min-width: 0;
+}
+
+.custom-color-dot {
+  width: 64rpx;
+  height: 64rpx;
+  border-radius: 50%;
+  box-shadow: 0 0 0 2rpx var(--app-line);
+  flex-shrink: 0;
 }
 
 </style>

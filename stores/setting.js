@@ -10,11 +10,12 @@
 import { defineStore } from 'pinia'
 import { getAllSettings, setSettings, normalizeQuickAddAction } from '@/api/settings.js'
 import {
-  THEME_PRESETS, THEME_MODE, resolveDark, buildCssVars, buildWotThemeVars,
+  THEME_PRESETS, THEME_MODE, CUSTOM_THEME_KEY, resolveDark, buildCssVars, buildWotThemeVars,
   buildWotCssVars, wotThemeClass, themePrimaryLightDark,
   applyNavigationBarTheme, isSystemDark, getPreset, watchSystemTheme,
   applyNativeTheme
 } from '@/utils/theme.js'
+import { normalizeHex } from '@/utils/color.js'
 import { hideNativeTabBar } from '@/utils/tabBar.js'
 import { normalizeEmojiStyle } from '@/utils/emoji.js'
 import { resetEmojiLoad } from '@/utils/emojiLoad.js'
@@ -49,6 +50,8 @@ export const useSettingStore = defineStore('setting', {
       firstRunDone: false,
       themeMode: THEME_MODE.SYSTEM,
       themePreset: 'blue',
+      /** 自定义主题色；themePreset === 'custom' 时生效 */
+      themeCustomColor: '#1989FA',
       emojiStyle: 'fluent',
       txnIconSize: 'm',
       txnIconShowBg: true,
@@ -82,14 +85,14 @@ export const useSettingStore = defineStore('setting', {
   getters: {
     /** 注入页面的 CSS 变量串 */
     cssVars(state) {
-      return buildCssVars(state.settings.themePreset, state.isDark)
+      return buildCssVars(state.settings.themePreset, state.isDark, state.settings.themeCustomColor)
     },
     /** 传给 wd-config-provider 的主题 */
     wotTheme(state) {
       return state.isDark ? 'dark' : 'light'
     },
     wotThemeVars(state) {
-      return buildWotThemeVars(state.settings.themePreset)
+      return buildWotThemeVars(state.settings.themePreset, state.settings.themeCustomColor)
     },
     /**
      * 组件库深色模式需要的 class。
@@ -100,10 +103,10 @@ export const useSettingStore = defineStore('setting', {
       return wotThemeClass(state.isDark)
     },
     preset(state) {
-      return getPreset(state.settings.themePreset)
+      return getPreset(state.settings.themePreset, state.settings.themeCustomColor)
     },
     primaryColor(state) {
-      return getPreset(state.settings.themePreset).primary
+      return getPreset(state.settings.themePreset, state.settings.themeCustomColor).primary
     },
     /**
      * 主题色的浅色版（同一色相的淡底）。
@@ -117,7 +120,7 @@ export const useSettingStore = defineStore('setting', {
      *   所以这里改成返回带主题色相的半透明色，和高亮底色保持同一套观感。
      */
     primaryLight(state) {
-      const p = getPreset(state.settings.themePreset)
+      const p = getPreset(state.settings.themePreset, state.settings.themeCustomColor)
       if (state.isDark) {
         return themePrimaryLightDark(p.primary, state.isDark)
       }
@@ -345,6 +348,24 @@ export const useSettingStore = defineStore('setting', {
       await setSettings({ themePreset: key })
     },
 
+    /**
+     * 应用自定义主题色。
+     *
+     * 自定义色只存一个 hex，不另建一个 THEME_PRESETS 条目：
+     * 八套预设还带着 tabBar 图片等静态资源，自定义色只能动态算浅色底。
+     * 选自定义色时同时把 themePreset 切成 'custom'，下次启动才能记住当前来源。
+     */
+    async setCustomThemeColor(hex) {
+      const color = normalizeHex(hex)
+      if (!color) return false
+      this.settings.themeCustomColor = color
+      this.settings.themePreset = CUSTOM_THEME_KEY
+      this.applyTheme()
+      this.markTabBarThemeDirty()
+      await setSettings({ themeCustomColor: color, themePreset: CUSTOM_THEME_KEY })
+      return true
+    },
+
     /** 改分类图标样式（三种，见 utils/emoji.js 的 EMOJI_STYLES） */
     async setEmojiStyle(key) {
       const value = normalizeEmojiStyle(key)
@@ -382,7 +403,7 @@ export const useSettingStore = defineStore('setting', {
     async update(patch) {
       this.settings = { ...this.settings, ...patch }
       // 主题相关的设置需要立即生效
-      if ('themeMode' in patch || 'themePreset' in patch) {
+      if ('themeMode' in patch || 'themePreset' in patch || 'themeCustomColor' in patch) {
         this.applyTheme()
         this.markTabBarThemeDirty()
       }

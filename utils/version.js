@@ -173,6 +173,12 @@ export const RELEASES = [
     schemaVersion: 26,
     sections: [
       {
+        title: '新增',
+        items: [
+          '主题外观支持自定义主题色：八套预设下方点击「自定义颜色」打开颜色选择器，底栏选中图标同步染色'
+        ]
+      },
+      {
         title: '修复',
         items: [
           '修复主题外观页「深浅模式」与「图标样式」弹层无法通过侧滑 / 返回键收起'

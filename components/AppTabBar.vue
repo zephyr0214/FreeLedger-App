@@ -35,7 +35,13 @@
           :class="{ active: item.active }"
           @click="onTabClick(item)"
         >
+          <view
+            v-if="item.active && isCustomTheme"
+            class="tab-icon tab-icon-mask"
+            :style="activeIconStyle(item)"
+          />
           <image
+            v-else
             class="tab-icon"
             :src="iconOf(item)"
             mode="aspectFit"
@@ -76,7 +82,7 @@
 <script>
 import { ref, computed, watch, onMounted, onUnmounted } from 'vue'
 import { useSettingStore } from '@/stores/setting.js'
-import { TABBAR_ICON_VERSION, glassVars } from '@/utils/theme.js'
+import { TABBAR_ICON_VERSION, CUSTOM_THEME_KEY, glassVars } from '@/utils/theme.js'
 import { hideNativeTabBar } from '@/utils/tabBar.js'
 import { markStatsTabClick } from '@/utils/tabEnter.js'
 import { subscribeLayerOpen } from '@/utils/layerStack.js'
@@ -297,6 +303,21 @@ export default {
       return `/static/tabbar/${item.name}${suffix}${TABBAR_ICON_VERSION}.png`
     }
 
+    /**
+     * 自定义主题色没有对应的选中态 PNG（预设色才是预生成的图片）。
+     * 用一张灰色选中图当 alpha 遮罩，再铺上当前主色，就能得到任意颜色。
+     */
+    const isCustomTheme = computed(
+      () => settingStore.settings.themePreset === CUSTOM_THEME_KEY
+    )
+
+    function activeIconStyle(item) {
+      return {
+        backgroundColor: settingStore.primaryColor,
+        '--tab-icon-mask': `url("/static/tabbar/${item.name}-active-grey${TABBAR_ICON_VERSION}.png")`
+      }
+    }
+
     /* ------------------------------------------------------ tab 点击 */
 
     /**
@@ -508,7 +529,7 @@ export default {
       items, primaryColor, barStyle, ringStyle, sliderStyle, pressing,
       hostStyle,
       visuallyHidden,
-      iconOf, onTabClick,
+      iconOf, isCustomTheme, activeIconStyle, onTabClick,
       onTouchStart, onTouchEnd, onTouchCancel, onTouchMove
     }
   }
@@ -723,6 +744,19 @@ export default {
 .tab-item.active .tab-icon {
   opacity: 1;
   transform: scale(1);
+}
+
+/* 自定义主题色：用灰色选中图做 alpha 遮罩，背景色由主色填充 */
+.tab-icon-mask {
+  display: block;
+  -webkit-mask-image: var(--tab-icon-mask);
+  -webkit-mask-size: contain;
+  -webkit-mask-repeat: no-repeat;
+  -webkit-mask-position: center;
+  mask-image: var(--tab-icon-mask);
+  mask-size: contain;
+  mask-repeat: no-repeat;
+  mask-position: center;
 }
 
 /* 图标与文字的间距：用空 view 占位，保证所有 WebView 都生效 */

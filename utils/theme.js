@@ -1,5 +1,5 @@
 /**
- * 主题 —— 三态（跟随系统 / 浅色 / 深色）+ 8 套预设色
+ * 主题 —— 三态（跟随系统 / 浅色 / 深色）+ 8 套预设色 + 自定义色
  *
  * 设计要点：
  *   1. 组件库走 wd-config-provider 的 theme + themeVars；
@@ -8,6 +8,11 @@
  *      它直接读 store 的主题色，不再需要在这里刷原生样式；
  *   4. uni.onThemeChange 在部分 Android 不触发，onShow 时兜底重读系统值。
  */
+
+import { normalizeHex } from './color.js'
+
+/** 自定义主题色的预设 key；实际颜色存在 setting.themeCustomColor */
+export const CUSTOM_THEME_KEY = 'custom'
 
 export const THEME_PRESETS = [
   { key: 'green',  name: '收支绿', primary: '#07C160', light: '#E8F9EF', dark: '#0A8F4A' },
@@ -26,7 +31,27 @@ export const THEME_MODE = {
   DARK: 'dark'
 }
 
-export function getPreset(key) {
+/**
+ * 取当前主题预设。
+ *
+ * 自定义色不放进 THEME_PRESETS：八套预设还带着 tabBar 图片等资源，
+ * 自定义色是任意值，只能动态算 light 色。key 仍统一为 'custom'，
+ * 具体颜色从 setting.themeCustomColor 传入。
+ *
+ * @param {string} key 预设 key 或 'custom'
+ * @param {string} customColor 自定义色（key === 'custom' 时使用）
+ */
+export function getPreset(key, customColor = '') {
+  if (key === CUSTOM_THEME_KEY) {
+    const primary = normalizeHex(customColor) || THEME_PRESETS[1].primary
+    return {
+      key: CUSTOM_THEME_KEY,
+      name: '自定义',
+      primary,
+      light: mixHex('#FFFFFF', primary, 0.14),
+      dark: mixHex('#000000', primary, 0.28)
+    }
+  }
   return THEME_PRESETS.find((p) => p.key === key) || THEME_PRESETS[0]
 }
 
@@ -368,8 +393,8 @@ export function glassVars(dark, opt = {}) {
  *   所以改成把变量直接注入到 .app-page 的 style 上，
  *   库的组件就会跟着主题色和深浅色走。
  */
-export function buildCssVars(presetKey, dark) {
-  const p = getPreset(presetKey)
+export function buildCssVars(presetKey, dark, customColor = '') {
+  const p = getPreset(presetKey, customColor)
   const vars = dark
     ? {
         '--app-bg': '#000000',
@@ -524,7 +549,7 @@ export function buildCssVars(presetKey, dark) {
       }
 
   // ---- 组件库（wot-design-uni）的变量 ----
-  Object.assign(vars, buildWotCssVars(presetKey, dark))
+  Object.assign(vars, buildWotCssVars(presetKey, dark, customColor))
 
   return Object.entries(vars)
     .map(([k, v]) => `${k}:${v}`)
@@ -540,8 +565,8 @@ export function buildCssVars(presetKey, dark) {
  *       还要给页面根节点加这个类 —— 见 utils/theme.js 的 wotThemeClass。
  *       这里同时把深色变量也注入，避免个别组件不认类名时颜色不对。
  */
-export function buildWotCssVars(presetKey, dark) {
-  const p = getPreset(presetKey)
+export function buildWotCssVars(presetKey, dark, customColor = '') {
+  const p = getPreset(presetKey, customColor)
   const vars = {
     '--wot-color-theme': p.primary,
     '--wot-color-primary': p.primary,
@@ -584,8 +609,8 @@ export function wotThemeClass(dark) {
 }
 
 /** 组件库主题变量（只覆盖主色，其余用默认） */
-export function buildWotThemeVars(presetKey) {
-  const p = getPreset(presetKey)
+export function buildWotThemeVars(presetKey, customColor = '') {
+  const p = getPreset(presetKey, customColor)
   return {
     colorTheme: p.primary,
     colorPrimary: p.primary

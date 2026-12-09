@@ -38,7 +38,8 @@ export const DEFAULT_SETTINGS = {
 
   // 外观
   themeMode: 'system',        // system | light | dark
-  themePreset: 'blue',
+  themePreset: 'blue',        // 预设 key | custom
+  themeCustomColor: '#1989FA', // themePreset === 'custom' 时使用
 
   /**
    * 分类图标样式
