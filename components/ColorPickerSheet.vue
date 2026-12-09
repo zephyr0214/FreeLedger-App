@@ -19,8 +19,6 @@
           :style="{ backgroundImage: svBackground }"
           @touchstart.stop.prevent="onSvStart"
           @touchmove.stop.prevent="onSvMove"
-          @touchend.stop.prevent="onTouchEnd"
-          @touchcancel.stop.prevent="onTouchEnd"
         >
           <view
             class="cp-sv-dot"
@@ -38,8 +36,6 @@
           :style="{ backgroundImage: hueBackground }"
           @touchstart.stop.prevent="onHueStart"
           @touchmove.stop.prevent="onHueMove"
-          @touchend.stop.prevent="onTouchEnd"
-          @touchcancel.stop.prevent="onTouchEnd"
         >
           <view class="cp-hue-dot" :style="{ left: `${(hue / 360) * 100}%`, backgroundColor: hex }" />
         </view>
@@ -58,8 +54,6 @@
             >使用</text>
           </view>
         </view>
-
-        <text class="cp-hint">拖动色块和色相条选择颜色</text>
       </view>
     </view>
   </wd-popup>
@@ -202,10 +196,6 @@ export default {
       }
     }
 
-    function onTouchEnd() {
-      // 只为了阻止触摸继续冒泡 / 触发页面滚动
-    }
-
     function close() {
       visible.value = false
     }
@@ -250,7 +240,7 @@ export default {
 
     return {
       visible, hue, sat, val, hex, confirmTextColor, svBackground, hueBackground,
-      onSvStart, onSvMove, onHueStart, onHueMove, onTouchEnd, close, confirm
+      onSvStart, onSvMove, onHueStart, onHueMove, close, confirm
     }
   }
 }
@@ -373,10 +363,4 @@ export default {
   text-align: center;
 }
 
-.cp-hint {
-  display: block;
-  margin-top: 20rpx;
-  font-size: 22rpx;
-  color: var(--app-text-3);
-}
 </style>

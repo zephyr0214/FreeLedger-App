@@ -64,12 +64,33 @@
               <text class="color-name">{{ c.name }}</text>
             </view>
           </view>
+
+          <!-- 16 色之外的自定义颜色，复用主题外观的颜色选择器 -->
+          <view class="color-custom-row" :class="{ active: isCustomColor }" @click="openColorPicker">
+            <view class="color-custom-left">
+              <view class="color-custom-dot" :style="{ backgroundColor: form.color }" />
+              <text class="color-custom-label">{{ isCustomColor ? form.color : '自定义颜色' }}</text>
+              <text v-if="isCustomColor" class="color-custom-using">正在使用</text>
+            </view>
+            <view class="color-custom-right">
+              <text v-if="isCustomColor" class="color-custom-mark">自定义</text>
+              <text class="color-custom-arrow">›</text>
+            </view>
+          </view>
         </view>
         <view v-else class="editor-row">
           <text class="editor-label">颜色</text>
           <text class="editor-hint editor-hint-right">子分类颜色跟随父级「{{ parentName }}」</text>
         </view>
       </view>
+
+      <ColorPickerSheet
+        v-model="showColorPicker"
+        title="自定义颜色"
+        :color="form.color"
+        :z-index="zIndex + 100"
+        @picked="onCustomColorPicked"
+      />
     </view>
   </wd-popup>
 </template>
@@ -92,8 +113,9 @@
  *   它经常叠在记账面板 / 分类选择面板上面，打开时登记 pushLayer，
  *   侧滑返回或安卓返回键先收起它，不会连着关掉下面两层。
  */
-import { computed, reactive, watch, onUnmounted } from 'vue'
+import { computed, reactive, ref, watch, onUnmounted } from 'vue'
 import CategoryGlyph from '@/components/CategoryGlyph.vue'
+import ColorPickerSheet from '@/components/ColorPickerSheet.vue'
 import {
   createCategory, updateCategory, isFixedCategory
 } from '@/api/category.js'
@@ -105,7 +127,7 @@ import { pushLayer } from '@/utils/layerStack.js'
 
 export default {
   name: 'CategoryEditorSheet',
-  components: { CategoryGlyph },
+  components: { CategoryGlyph, ColorPickerSheet },
   props: {
     modelValue: { type: Boolean, default: false },
     /** 新建分类时的收支类型 */
@@ -280,9 +302,24 @@ export default {
       }
     })
 
+    const showColorPicker = ref(false)
+    const isCustomColor = computed(() => {
+      const current = String(form.color || '').toUpperCase()
+      return !COLOR_PALETTE.some((c) => c.value.toUpperCase() === current)
+    })
+
+    function openColorPicker() {
+      showColorPicker.value = true
+    }
+
+    function onCustomColorPicked(color) {
+      form.color = color
+    }
+
     return {
       colors, visible, form, currentIconLabel,
       parentName, isEditingFixed, editorTitle,
+      showColorPicker, isCustomColor, openColorPicker, onCustomColorPicked,
       close, openIconPicker, onSave
     }
   }
@@ -445,5 +482,63 @@ export default {
 
 .color-cell.active .color-name {
   color: var(--app-text);
+}
+
+/* 自定义颜色：色板下方一行 */
+.color-custom-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  width: 100%;
+  margin-top: 8rpx;
+  padding: 16rpx 8rpx 4rpx;
+  border-top: 1rpx solid var(--app-divider);
+}
+
+.color-custom-left {
+  display: flex;
+  align-items: center;
+  gap: 14rpx;
+  min-width: 0;
+}
+
+.color-custom-dot {
+  width: 44rpx;
+  height: 44rpx;
+  border-radius: 50%;
+  box-shadow: 0 0 0 2rpx var(--app-line);
+  flex-shrink: 0;
+}
+
+.color-custom-label {
+  font-size: 26rpx;
+  color: var(--app-text);
+}
+
+.color-custom-right {
+  display: flex;
+  align-items: center;
+  gap: 12rpx;
+  flex-shrink: 0;
+}
+
+.color-custom-using {
+  flex-shrink: 0;
+  padding: 2rpx 10rpx;
+  border-radius: 999rpx;
+  background-color: var(--app-primary-light);
+  color: var(--app-primary);
+  font-size: 18rpx;
+  line-height: 1.4;
+}
+
+.color-custom-mark {
+  font-size: 22rpx;
+  color: var(--app-text-3);
+}
+
+.color-custom-arrow {
+  font-size: 30rpx;
+  color: var(--app-text-3);
 }
 </style>

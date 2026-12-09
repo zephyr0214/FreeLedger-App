@@ -51,7 +51,10 @@
           <view class="custom-color-left">
             <view class="custom-color-dot" :style="{ backgroundColor: customColor }" />
             <view class="select-texts">
-              <text class="select-name">自定义颜色</text>
+              <view class="custom-color-title">
+                <text class="select-name">{{ isCustomTheme ? customColor : '自定义颜色' }}</text>
+                <text v-if="isCustomTheme" class="using-tag">正在使用</text>
+              </view>
               <text class="select-desc">{{ customColorDesc }}</text>
             </view>
           </view>
@@ -260,7 +263,7 @@ export default {
     const isCustomTheme = computed(() => themePreset.value === CUSTOM_THEME_KEY)
     const customColor = computed(() => settingStore.settings.themeCustomColor || '#1989FA')
     const customColorDesc = computed(() =>
-      isCustomTheme.value ? `当前使用 ${customColor.value}` : '选择任意颜色作为主题色'
+      isCustomTheme.value ? '自定义颜色' : '选择任意颜色作为主题色'
     )
 
     function openCustomPicker() {
@@ -476,7 +479,12 @@ export default {
   gap: 20rpx;
   padding: 24rpx 28rpx;
   background-color: var(--app-card);
+  border: 1rpx solid var(--app-line);
   border-radius: 20rpx;
+  /* 与全局卡片材质同一套阴影 */
+  box-shadow:
+    0 18rpx 44rpx -36rpx rgba(15, 23, 42, 0.35),
+    inset 0 1rpx 0 var(--app-line);
 }
 
 .select-left {
@@ -643,7 +651,8 @@ export default {
   flex-direction: column;
   align-items: center;
   gap: 10rpx;
-  width: calc((100% - 96rpx) / 4);
+  /* 10 套主题色按 2×5 排；4 个横向间距共 96rpx */
+  width: calc((100% - 96rpx) / 5);
 }
 
 .preset-swatch {
@@ -679,12 +688,24 @@ export default {
   margin-top: 16rpx;
   padding: 22rpx 28rpx;
   background-color: var(--app-card);
-  border: 2rpx solid transparent;
   border-radius: 20rpx;
+  box-shadow:
+    0 18rpx 44rpx -36rpx rgba(15, 23, 42, 0.35),
+    inset 0 1rpx 0 var(--app-line);
 }
 
-.custom-color-row.active {
-  border-color: var(--app-primary);
+/* 深浅模式保留卡片描边；自定义颜色只要阴影，不要描边 */
+body .app-page.wot-theme-dark .select-row {
+  border-color: rgba(255, 255, 255, 0.07);
+  box-shadow:
+    0 18rpx 44rpx -36rpx rgba(0, 0, 0, 0.85),
+    inset 0 1rpx 0 rgba(255, 255, 255, 0.05);
+}
+
+body .app-page.wot-theme-dark .custom-color-row {
+  box-shadow:
+    0 18rpx 44rpx -36rpx rgba(0, 0, 0, 0.85),
+    inset 0 1rpx 0 rgba(255, 255, 255, 0.05);
 }
 
 .custom-color-left {
@@ -700,6 +721,23 @@ export default {
   border-radius: 50%;
   box-shadow: 0 0 0 2rpx var(--app-line);
   flex-shrink: 0;
+}
+
+.custom-color-title {
+  display: flex;
+  align-items: center;
+  gap: 12rpx;
+  min-width: 0;
+}
+
+.using-tag {
+  flex-shrink: 0;
+  padding: 3rpx 10rpx;
+  border-radius: 999rpx;
+  background-color: var(--app-primary-light);
+  color: var(--app-primary);
+  font-size: 18rpx;
+  line-height: 1.4;
 }
 
 </style>

@@ -14,13 +14,20 @@ import { normalizeHex } from './color.js'
 /** 自定义主题色的预设 key；实际颜色存在 setting.themeCustomColor */
 export const CUSTOM_THEME_KEY = 'custom'
 
+/*
+ * 按色相从暖到冷排列，再放中性色：
+ *   红 → 橙 → 金 → 绿 → 青 → 蓝 → 靛 → 紫 → 粉 → 墨黑
+ * 2×5 网格里相邻色差异明显，不会出现绿色夹在蓝紫中间那种跳色。
+ */
 export const THEME_PRESETS = [
-  { key: 'green',  name: '收支绿', primary: '#07C160', light: '#E8F9EF', dark: '#0A8F4A' },
-  { key: 'blue',   name: '账本蓝', primary: '#1989FA', light: '#E8F3FF', dark: '#1068C6' },
-  { key: 'orange', name: '暖橘',   primary: '#FF8F1F', light: '#FFF3E6', dark: '#C96C0C' },
-  { key: 'purple', name: '紫罗兰', primary: '#7D5FFF', light: '#F0ECFF', dark: '#5A3FD1' },
   { key: 'red',    name: '朱砂',   primary: '#EE0A24', light: '#FFE9EC', dark: '#B2081B' },
+  { key: 'orange', name: '暖橘',   primary: '#FF8F1F', light: '#FFF3E6', dark: '#C96C0C' },
+  { key: 'gold',   name: '琥珀金', primary: '#D4A017', light: '#FBF3DE', dark: '#A67C00' },
+  { key: 'green',  name: '收支绿', primary: '#07C160', light: '#E8F9EF', dark: '#0A8F4A' },
   { key: 'teal',   name: '青碧',   primary: '#26A69A', light: '#E6F7F4', dark: '#00796B' },
+  { key: 'blue',   name: '账本蓝', primary: '#1989FA', light: '#E8F3FF', dark: '#1068C6' },
+  { key: 'indigo', name: '靛青',   primary: '#3F51B5', light: '#EAECFB', dark: '#283593' },
+  { key: 'purple', name: '紫罗兰', primary: '#7D5FFF', light: '#F0ECFF', dark: '#5A3FD1' },
   { key: 'pink',   name: '樱粉',   primary: '#FF6B9D', light: '#FFF0F5', dark: '#D94F7E' },
   { key: 'grey',   name: '墨黑',   primary: '#323233', light: '#F2F3F5', dark: '#1C1C1E' }
 ]

@@ -22,6 +22,7 @@ import {
   normalizeHex, hexToRgb, rgbToHex, rgbToHsv, hsvToRgb,
   hexToHsv, hsvToHex, contrastText
 } from '../utils/color.js'
+import { COLOR_PALETTE, DEFAULT_COLOR } from '../utils/colorPalette.js'
 
 let pass = 0
 let fail = 0
@@ -536,15 +537,65 @@ console.log('=== 自定义主题色 ===')
   check('主题页有自定义颜色入口', /class="custom-color-row"/.test(themePage), true)
   check('主题页接入了颜色选择器', /<ColorPickerSheet/.test(themePage), true)
   check('主题页点入口打开选择器', /openCustomPicker/.test(themePage), true)
+  check('自定义色值作为主标题', /isCustomTheme \? customColor : '自定义颜色'/.test(themePage), true)
+  check('自定义色值旁有正在使用标签', /class="using-tag">正在使用/.test(themePage), true)
+  check('深浅模式行有统一阴影', /\.select-row\s*\{[\s\S]{0,400}?box-shadow/.test(themePage), true)
+  check('自定义颜色行有统一阴影', /\.custom-color-row\s*\{[\s\S]{0,400}?box-shadow/.test(themePage), true)
+  check('主题色五列布局', /calc\(\(100% - 96rpx\) \/ 5\)/.test(themePage), true)
+  check(
+    '主题自定义颜色行不再加描边',
+    /\.custom-color-row\s*\{[^}]*\bborder:/.test(themePage),
+    false
+  )
+
+  check('主题预设共 10 套', THEME_PRESETS.length, 10)
+  check(
+    '主题预设颜色不重复',
+    new Set(THEME_PRESETS.map((p) => p.primary.toUpperCase())).size,
+    10
+  )
+  check(
+    '主题色按色相排列',
+    THEME_PRESETS.map((p) => p.key),
+    ['red', 'orange', 'gold', 'green', 'teal', 'blue', 'indigo', 'purple', 'pink', 'grey']
+  )
+  check('新增琥珀金', THEME_PRESETS.some((p) => p.key === 'gold'), true)
+  check('新增靛青', THEME_PRESETS.some((p) => p.key === 'indigo'), true)
 
   const tabbar = readFileSync(join(process.cwd(), 'components/AppTabBar.vue'), 'utf-8')
-  check('自定义主题 tabBar 用遮罩染色', /tab-icon-mask/.test(tabbar), true)
-  check('自定义主题 tabBar 读取 CUSTOM_THEME_KEY', /CUSTOM_THEME_KEY/.test(tabbar), true)
+  check('tabBar 选中态统一用遮罩染色', /v-if="item.active"[\s\S]{0,80}?tab-icon-mask/.test(tabbar), true)
+  check('tabBar 遮罩读取当前主色', /backgroundColor: settingStore\.primaryColor/.test(tabbar), true)
 
   const picker = readFileSync(join(process.cwd(), 'components/ColorPickerSheet.vue'), 'utf-8')
   check('颜色选择器登记到弹层栈', /pushLayer/.test(picker), true)
   check('颜色选择器有饱和度/明度区域', /class="cp-sv"/.test(picker), true)
   check('颜色选择器有独立色相条', /class="cp-hue"/.test(picker), true)
+  check('颜色选择器不再显示拖动提示', /拖动色块和色相条选择颜色/.test(picker), false)
+
+  // 分类 / 标签色板
+  check('分类标签色板共 16 色', COLOR_PALETTE.length, 16)
+  check(
+    '分类标签色板颜色不重复',
+    new Set(COLOR_PALETTE.map((c) => c.value.toUpperCase())).size,
+    16
+  )
+  check('分类标签色板全是合法 hex', COLOR_PALETTE.every((c) => /^#[0-9A-F]{6}$/i.test(c.value)), true)
+  check('默认色改为色板第一项', DEFAULT_COLOR, COLOR_PALETTE[0].value)
+
+  for (const rel of ['components/CategoryEditorSheet.vue', 'components/TagEditorSheet.vue']) {
+    const src = readFileSync(join(process.cwd(), rel), 'utf-8')
+    check(`${rel} 复用颜色选择器`, /<ColorPickerSheet/.test(src), true)
+    check(`${rel} 有自定义颜色入口`, /class="color-custom-row"/.test(src), true)
+    check(`${rel} 仍是八列色板`, /calc\(\(100% - 56rpx\) \/ 8\)/.test(src), true)
+    check(`${rel} 自定义字样是纯文本`, /color-custom-mark">自定义/.test(src), true)
+    check(`${rel} 自定义字样没有做成 tag`, /color-custom-tag/.test(src), false)
+    check(`${rel} 保留正在使用标签`, /color-custom-using">正在使用/.test(src), true)
+    check(
+      `${rel} 自定义文字在箭头前方`,
+      /color-custom-right[\s\S]{0,120}?color-custom-mark[\s\S]{0,80}?color-custom-arrow/.test(src),
+      true
+    )
+  }
 }
 
 console.log(`\n=== 结果: ${pass} 通过 / ${fail} 失败 ===`)

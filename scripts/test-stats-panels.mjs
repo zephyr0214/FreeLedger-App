@@ -600,6 +600,18 @@ check(
   check('表头与行共用列宽', /\.cat-avg-col \{[^}]*width: 150rpx/.test(statsPageSrc), true)
 }
 
+/* ==================================== 14. 分类 / 账户色块 */
+
+console.log('\n=== 14. 分类 / 账户色块 ===')
+
+check('分类 / 账户使用圆角矩形色块', /class="rank-bar"/.test(statsPageSrc), true)
+check('不再使用小圆点', /rank-dot/.test(statsPageSrc), false)
+check(
+  '色块尺寸与标签管理一致',
+  /\.rank-bar\s*\{[\s\S]{0,120}?width:\s*16rpx;[\s\S]{0,80}?height:\s*16rpx;[\s\S]{0,80}?border-radius:\s*4rpx/.test(statsPageSrc),
+  true
+)
+
 /* ==================================== 输出 */
 
 console.log(`\n=== 结果: ${pass} 通过 / ${fail} 失败 ===`)

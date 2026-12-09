@@ -123,7 +123,7 @@
             <TreemapChart :items="categoryStats" :total="categoryTotal" />
           </view>
 
-          <!-- 下方：色点 + 分类名 + 笔数 + 总金额
+          <!-- 下方：色块 + 分类名 + 笔数 + 总金额
                ★ 一级/二级都用这一套 ★
                  二级模式下不再带「所属一级分类」那行副标题，
                  和一级模式一样紧凑：一行一个分类，显示全部、不省略。 -->
@@ -134,7 +134,7 @@
               class="rank-item rank-item--link"
               @click="goCategoryTxns(cat)"
             >
-              <view class="rank-dot" :style="{ backgroundColor: cat.color }" />
+              <view class="rank-bar" :style="{ backgroundColor: cat.color }" />
               <text class="rank-name">{{ cat.name }}</text>
               <view class="rank-count">
                 <text class="rank-count-num">{{ cat.count }}</text>
@@ -215,7 +215,7 @@
               :class="{ 'rank-item--link': accountViewMode === 'account' }"
               @click="goAccountTxns(acc)"
             >
-              <view class="rank-dot" :style="{ backgroundColor: acc.color }" />
+              <view class="rank-bar" :style="{ backgroundColor: acc.color }" />
               <text class="rank-name">{{ acc.name }}</text>
               <view class="rank-count">
                 <text class="rank-count-num">{{ acc.count }}</text>
@@ -702,7 +702,7 @@
             class="simple-item cat-avg-item"
             @click="goAverageCategoryTxns(c)"
           >
-            <view class="rank-dot" :style="{ backgroundColor: c.color }" />
+            <view class="rank-bar" :style="{ backgroundColor: c.color }" />
             <text class="simple-name">{{ c.name }}</text>
             <!-- 右侧：日均 + 笔均 两列数字，与表头对齐 -->
             <view class="cat-avg-values">
@@ -3122,10 +3122,11 @@ export default {
   text-align: center;
 }
 
-.rank-dot {
-  width: 14rpx;
-  height: 14rpx;
-  border-radius: 50%;
+/* 分类 / 账户色块：和标签管理页一样用圆角矩形，不再画小圆点 */
+.rank-bar {
+  width: 16rpx;
+  height: 16rpx;
+  border-radius: 4rpx;
   flex-shrink: 0;
 }
 

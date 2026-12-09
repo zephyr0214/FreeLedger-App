@@ -36,7 +36,7 @@
           @click="onTabClick(item)"
         >
           <view
-            v-if="item.active && isCustomTheme"
+            v-if="item.active"
             class="tab-icon tab-icon-mask"
             :style="activeIconStyle(item)"
           />
@@ -82,7 +82,7 @@
 <script>
 import { ref, computed, watch, onMounted, onUnmounted } from 'vue'
 import { useSettingStore } from '@/stores/setting.js'
-import { TABBAR_ICON_VERSION, CUSTOM_THEME_KEY, glassVars } from '@/utils/theme.js'
+import { TABBAR_ICON_VERSION, glassVars } from '@/utils/theme.js'
 import { hideNativeTabBar } from '@/utils/tabBar.js'
 import { markStatsTabClick } from '@/utils/tabEnter.js'
 import { subscribeLayerOpen } from '@/utils/layerStack.js'
@@ -304,13 +304,10 @@ export default {
     }
 
     /**
-     * 自定义主题色没有对应的选中态 PNG（预设色才是预生成的图片）。
-     * 用一张灰色选中图当 alpha 遮罩，再铺上当前主色，就能得到任意颜色。
+     * 选中态不再读预生成的单色 PNG，而是拿灰色图标当 alpha 遮罩、
+     * 用当前主色填充。这样新增预设 / 自定义颜色都不必再生成图片，
+     * 选中图标也永远和主题色完全一致。
      */
-    const isCustomTheme = computed(
-      () => settingStore.settings.themePreset === CUSTOM_THEME_KEY
-    )
-
     function activeIconStyle(item) {
       return {
         backgroundColor: settingStore.primaryColor,
@@ -529,7 +526,7 @@ export default {
       items, primaryColor, barStyle, ringStyle, sliderStyle, pressing,
       hostStyle,
       visuallyHidden,
-      iconOf, isCustomTheme, activeIconStyle, onTabClick,
+      iconOf, activeIconStyle, onTabClick,
       onTouchStart, onTouchEnd, onTouchCancel, onTouchMove
     }
   }
